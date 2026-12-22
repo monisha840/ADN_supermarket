@@ -1,0 +1,6 @@
+{
+  "name": "YelloMart",
+  "description": "Modern mini supermarket e-commerce storefront and operations dashboard with PostgreSQL, variant inventory, coupons, Razorpay, WhatsApp notifications, and sales reports.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
