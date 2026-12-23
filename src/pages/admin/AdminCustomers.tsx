@@ -36,6 +36,9 @@ export function AdminCustomersPage() {
 
   return (
     <AdminLayout title="Customers">
+      <div className="mb-4 rounded-xl border border-border bg-bg-surface px-4 py-2.5 text-xs text-text-secondary">
+        Showing <strong className="text-ink">customer accounts only</strong> — owner &amp; staff admin accounts are automatically excluded from this list and spend totals.
+      </div>
       <div className="grid gap-6 lg:grid-cols-12">
         <div className="overflow-hidden rounded-2xl border border-border bg-bg-surface lg:col-span-8">
           <div className="overflow-x-auto">

@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { Download, Heart, LogOut, MapPin, Package, Plus, RotateCcw, Trash2, User } from 'lucide-react';
+import { Download, Heart, HelpCircle, LogOut, MapPin, Package, Plus, RotateCcw, Trash2, User } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 import { apiFetch, downloadAuthenticatedFile } from '../../lib/api.ts';
 import { formatDate, formatINR } from '../../lib/format.ts';
@@ -139,16 +139,24 @@ export function AccountPage() {
             {user.fullName} · {user.email}
           </p>
         </div>
-        <Button
-          variant="outline"
-          onClick={async () => {
-            await logout();
-            navigate('/');
-          }}
-        >
-          <LogOut className="h-4 w-4" />
-          <span>Sign Out</span>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Link to="/support">
+            <Button variant="outline">
+              <HelpCircle className="h-4 w-4" />
+              <span>Help &amp; Refunds</span>
+            </Button>
+          </Link>
+          <Button
+            variant="outline"
+            onClick={async () => {
+              await logout();
+              navigate('/');
+            }}
+          >
+            <LogOut className="h-4 w-4" />
+            <span>Sign Out</span>
+          </Button>
+        </div>
       </div>
 
       {/* Tabs */}

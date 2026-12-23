@@ -102,6 +102,12 @@ interface AppContextValue {
   cartDrawerOpen: boolean;
   setCartDrawerOpen: (open: boolean) => void;
   cartBump: number;
+  driverTipRupees: number;
+  setDriverTipRupees: (amount: number) => void;
+  preferredDeliveryDate: string;
+  setPreferredDeliveryDate: (iso: string) => void;
+  preferredSlotId: string;
+  setPreferredSlotId: (id: string) => void;
   wishlistIds: Set<string>;
   recentSlugs: string[];
   recordRecentlyViewed: (slug: string) => void;
@@ -142,6 +148,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
   const [guestItems, setGuestItems] = useState<CartItem[]>(() => readGuestItems());
   const [cartDrawerOpen, setCartDrawerOpen] = useState(false);
   const [cartBump, setCartBump] = useState(0);
+  const [driverTipRupees, setDriverTipRupees] = useState(0);
+  const [preferredDeliveryDate, setPreferredDeliveryDate] = useState(() => {
+    const d = new Date();
+    return `${d.getFullYear()}-${String(d.getMonth() + 1).padStart(2, '0')}-${String(d.getDate()).padStart(2, '0')}`;
+  });
+  const [preferredSlotId, setPreferredSlotId] = useState('');
   const [wishlistIds, setWishlistIds] = useState<Set<string>>(new Set());
   const [recentSlugs, setRecentSlugs] = useState<string[]>(() => readRecentSlugs());
   const [toasts, setToasts] = useState<ToastItem[]>([]);
@@ -454,6 +466,12 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         cartDrawerOpen,
         setCartDrawerOpen,
         cartBump,
+        driverTipRupees,
+        setDriverTipRupees,
+        preferredDeliveryDate,
+        setPreferredDeliveryDate,
+        preferredSlotId,
+        setPreferredSlotId,
         wishlistIds,
         recentSlugs,
         recordRecentlyViewed,

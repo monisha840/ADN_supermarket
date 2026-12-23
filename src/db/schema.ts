@@ -173,6 +173,9 @@ export const productVariants = pgTable(
     sellingPricePaise: integer('selling_price_paise').notNull(),
     stockQty: integer('stock_qty').notNull().default(0),
     lowStockThreshold: integer('low_stock_threshold').notNull().default(10),
+    binLocation: text('bin_location').default('A1-01'),
+    gstRatePercent: smallint('gst_rate_percent').notNull().default(5),
+    costPricePaise: integer('cost_price_paise'),
     isDefault: boolean('is_default').notNull().default(false),
     isActive: boolean('is_active').notNull().default(true),
     sortOrder: integer('sort_order').notNull().default(0),
@@ -318,6 +321,9 @@ export const orders = pgTable(
     } | null>(),
     customerNote: text('customer_note'),
     cancelledReason: text('cancelled_reason'),
+    assignedDriverId: uuid('assigned_driver_id').references(() => deliveryDrivers.id, {
+      onDelete: 'set null',
+    }),
     placedAt: timestamp('placed_at', { withTimezone: true }),
     deliveredAt: timestamp('delivered_at', { withTimezone: true }),
     cancelledAt: timestamp('cancelled_at', { withTimezone: true }),
@@ -559,3 +565,154 @@ export const productReviews = pgTable(
     check('reviews_rating_range', sql`${t.rating} >= 1 AND ${t.rating} <= 5`),
   ],
 );
+
+// 27. Delivery Drivers (local fleet management)
+export const deliveryDrivers = pgTable(
+  'delivery_drivers',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    fullName: text('full_name').notNull(),
+    phone: text('phone').notNull(),
+    email: text('email'),
+    vehicleType: text('vehicle_type').notNull().default('EV_SCOOTER'), // EV_SCOOTER | BIKE | VAN
+    vehicleNumber: text('vehicle_number').notNull(),
+    zone: text('zone').notNull().default('Central Zone'),
+    status: text('status').notNull().default('AVAILABLE'), // AVAILABLE | ON_DELIVERY | OFF_DUTY
+    isActive: boolean('is_active').notNull().default(true),
+    completedDeliveries: integer('completed_deliveries').notNull().default(0),
+    ratingTenths: integer('rating_tenths').notNull().default(48), // 48 => 4.8 stars
+    joinedAt: timestamp('joined_at', { withTimezone: true }).notNull().defaultNow(),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('delivery_drivers_status_idx').on(t.status, t.isActive)],
+);
+
+// 28. Support Tickets, Complaints, Refunds & Queries
+export const supportTickets = pgTable(
+  'support_tickets',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    ticketNumber: text('ticket_number').notNull().unique(),
+    userId: uuid('user_id').references(() => users.id, { onDelete: 'set null' }),
+    orderId: uuid('order_id').references(() => orders.id, { onDelete: 'set null' }),
+    orderNumber: text('order_number'),
+    customerName: text('customer_name').notNull(),
+    customerEmail: text('customer_email').notNull(),
+    customerPhone: text('customer_phone'),
+    type: text('type').notNull().default('QUERY'), // COMPLAINT | REFUND | QUERY | SUPPORT
+    topic: text('topic').notNull(),
+    resolution: text('resolution'),
+    refundAmountPaise: integer('refund_amount_paise'),
+    description: text('description').notNull(),
+    priority: text('priority').notNull().default('NORMAL'), // LOW | NORMAL | HIGH | URGENT
+    status: text('status').notNull().default('OPEN'), // OPEN | IN_PROGRESS | RESOLVED | REFUNDED | CLOSED
+    adminNote: text('admin_note'),
+    resolvedAt: timestamp('resolved_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('support_tickets_status_idx').on(t.status, t.createdAt),
+    index('support_tickets_type_idx').on(t.type),
+  ],
+);
+
+// 29. Suppliers Directory
+export const suppliers = pgTable('suppliers', {
+  id: uuid('id').defaultRandom().primaryKey(),
+  name: text('name').notNull(),
+  contactName: text('contact_name').notNull(),
+  phone: text('phone').notNull(),
+  email: text('email'),
+  gstin: text('gstin'),
+  categoriesSupplied: text('categories_supplied').notNull().default('Groceries'),
+  leadTimeDays: integer('lead_time_days').notNull().default(2),
+  ratingTenths: integer('rating_tenths').notNull().default(46),
+  isActive: boolean('is_active').notNull().default(true),
+  createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+  updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+});
+
+// 30. Product Batches & Expiry Tracking (FEFO)
+export const productBatches = pgTable(
+  'product_batches',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    variantId: uuid('variant_id')
+      .notNull()
+      .references(() => productVariants.id, { onDelete: 'cascade' }),
+    supplierId: uuid('supplier_id').references(() => suppliers.id, { onDelete: 'set null' }),
+    batchCode: text('batch_code').notNull(),
+    qtyReceived: integer('qty_received').notNull(),
+    qtyRemaining: integer('qty_remaining').notNull(),
+    costPerUnitPaise: integer('cost_per_unit_paise'),
+    manufacturedAt: timestamp('manufactured_at', { withTimezone: true }),
+    expiryDate: timestamp('expiry_date', { withTimezone: true }).notNull(),
+    clearanceDiscountPercent: smallint('clearance_discount_percent').notNull().default(0),
+    status: text('status').notNull().default('ACTIVE'), // ACTIVE | NEAR_EXPIRY | EXPIRED | CLEARED
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [
+    index('batches_expiry_idx').on(t.expiryDate, t.status),
+    index('batches_variant_idx').on(t.variantId),
+  ],
+);
+
+// 31. Purchase Orders (Procurement & GRN check-in)
+export const purchaseOrders = pgTable(
+  'purchase_orders',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    poNumber: text('po_number').notNull().unique(),
+    supplierId: uuid('supplier_id')
+      .notNull()
+      .references(() => suppliers.id, { onDelete: 'restrict' }),
+    status: text('status').notNull().default('ORDERED'), // DRAFT | ORDERED | RECEIVED | CANCELLED
+    expectedDate: timestamp('expected_date', { withTimezone: true }),
+    receivedAt: timestamp('received_at', { withTimezone: true }),
+    totalPaise: integer('total_paise').notNull().default(0),
+    notes: text('notes'),
+    itemsJson: jsonb('items_json')
+      .$type<
+        Array<{
+          variantId: string;
+          sku: string;
+          productName: string;
+          variantLabel: string;
+          qtyOrdered: number;
+          qtyReceived: number;
+          unitCostPaise: number;
+        }>
+      >()
+      .notNull()
+      .default([]),
+    createdByUserId: uuid('created_by_user_id').references(() => users.id, { onDelete: 'set null' }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('po_status_created_idx').on(t.status, t.createdAt)],
+);
+
+// 32. Storefront Promotional Banners (Visual Merchandising)
+export const promoBanners = pgTable(
+  'promo_banners',
+  {
+    id: uuid('id').defaultRandom().primaryKey(),
+    badge: text('badge').notNull(),
+    title: text('title').notNull(),
+    subtitle: text('subtitle').notNull(),
+    ctaLabel: text('cta_label').notNull().default('Shop Now'),
+    ctaHref: text('cta_href').notNull().default('/catalog'),
+    couponCode: text('coupon_code'),
+    theme: text('theme').notNull().default('amber'), // amber | ink | emerald | crimson
+    sortOrder: integer('sort_order').notNull().default(0),
+    isActive: boolean('is_active').notNull().default(true),
+    endsAt: timestamp('ends_at', { withTimezone: true }),
+    createdAt: timestamp('created_at', { withTimezone: true }).notNull().defaultNow(),
+    updatedAt: timestamp('updated_at', { withTimezone: true }).notNull().defaultNow(),
+  },
+  (t) => [index('promo_banners_active_sort_idx').on(t.isActive, t.sortOrder)],
+);
+

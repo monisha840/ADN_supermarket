@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, Download, Search } from 'lucide-react';
+import { ArrowLeft, Download, FileSpreadsheet, Search, Truck } from 'lucide-react';
 import { apiFetch, downloadAuthenticatedFile } from '../../lib/api.ts';
 import { formatDateTime, formatINR } from '../../lib/format.ts';
 import {
@@ -42,8 +42,36 @@ export function AdminOrdersPage() {
     void loadOrders();
   }, [statusFilter, paymentFilter]);
 
+  const exportOrders = async (format: 'xlsx' | 'csv') => {
+    try {
+      const qs = new URLSearchParams({ format });
+      if (statusFilter !== 'ALL') qs.set('status', statusFilter);
+      await downloadAuthenticatedFile(
+        `/api/v1/admin/orders/export?${qs.toString()}`,
+        `yellomart-orders-${new Date().toISOString().slice(0, 10)}.${format}`,
+      );
+      showToast(`Exported orders as ${format.toUpperCase()}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Export failed.', 'error');
+    }
+  };
+
   return (
-    <AdminLayout title="Orders Management">
+    <AdminLayout
+      title="Orders Management"
+      actions={
+        <div className="flex items-center gap-2">
+          <Button size="sm" variant="outline" onClick={() => void exportOrders('xlsx')}>
+            <Download className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Export XLSX</span>
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => void exportOrders('csv')}>
+            <FileSpreadsheet className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">CSV</span>
+          </Button>
+        </div>
+      }
+    >
       <div className="mb-5 flex flex-wrap items-center gap-3">
         <form
           onSubmit={(e) => {
@@ -145,15 +173,42 @@ export function AdminOrderDetailPage() {
   const { id } = useParams<{ id: string }>();
   const { showToast } = useApp();
   const [order, setOrder] = useState<OrderRecord | null>(null);
+  const [drivers, setDrivers] = useState<Array<{ id: string; fullName: string; zone: string; status: string; vehicleNumber: string }>>([]);
   const [note, setNote] = useState('');
   const [busy, setBusy] = useState(false);
+  const [refundAmount, setRefundAmount] = useState('');
+  const [refundReason, setRefundReason] = useState('');
+  const [refundItemLabel, setRefundItemLabel] = useState('');
 
   const load = async () => {
     if (!id) return;
     try {
-      setOrder(await apiFetch<OrderRecord>(`/api/v1/admin/orders/${id}`, { requireAuth: true }));
+      const [ord, drv] = await Promise.all([
+        apiFetch<OrderRecord>(`/api/v1/admin/orders/${id}`, { requireAuth: true }),
+        apiFetch<Array<{ id: string; fullName: string; zone: string; status: string; vehicleNumber: string }>>('/api/v1/admin/drivers', { requireAuth: true }),
+      ]);
+      setOrder(ord);
+      setDrivers(drv);
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Order not found.', 'error');
+    }
+  };
+
+  const assignDriver = async (driverId: string) => {
+    if (!order) return;
+    setBusy(true);
+    try {
+      await apiFetch(`/api/v1/admin/orders/${order.id}/assign-driver`, {
+        method: 'PATCH',
+        requireAuth: true,
+        body: JSON.stringify({ driverId: driverId || null }),
+      });
+      showToast(driverId ? 'Delivery driver assigned' : 'Driver unassigned');
+      await load();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Driver assignment failed.', 'error');
+    } finally {
+      setBusy(false);
     }
   };
 
@@ -197,6 +252,40 @@ export function AdminOrderDetailPage() {
       await load();
     } catch (err) {
       showToast(err instanceof Error ? err.message : 'Failed to update payment.', 'error');
+    } finally {
+      setBusy(false);
+    }
+  };
+
+  const submitPartialRefund = async (e: React.FormEvent) => {
+    e.preventDefault();
+    const amountRupees = Number(refundAmount);
+    if (!Number.isFinite(amountRupees) || amountRupees <= 0) {
+      showToast('Enter a valid refund amount in ₹.', 'error');
+      return;
+    }
+    if (!refundReason.trim()) {
+      showToast('Please provide a reason for the refund.', 'error');
+      return;
+    }
+    setBusy(true);
+    try {
+      await apiFetch(`/api/v1/admin/orders/${order.id}/partial-refund`, {
+        method: 'POST',
+        requireAuth: true,
+        body: JSON.stringify({
+          amountRupees,
+          reason: refundReason.trim(),
+          itemLabel: refundItemLabel.trim() || undefined,
+        }),
+      });
+      setRefundAmount('');
+      setRefundReason('');
+      setRefundItemLabel('');
+      showToast(`Partial refund of ₹${amountRupees.toFixed(2)} recorded`);
+      await load();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Partial refund failed.', 'error');
     } finally {
       setBusy(false);
     }
@@ -320,6 +409,72 @@ export function AdminOrderDetailPage() {
               <Button size="sm" variant="primary" loading={busy} onClick={markCodCollected} className="mt-2 w-full">
                 Mark COD Collected
               </Button>
+            )}
+          </div>
+
+          {order.orderStatus !== 'CANCELLED' && (
+            <form onSubmit={submitPartialRefund} className="space-y-2.5 rounded-2xl border border-border bg-bg-surface p-5 text-sm">
+              <h3 className="font-bold text-ink">Partial / Item-Level Refund</h3>
+              <p className="text-xs text-text-secondary">
+                Issue a refund for a damaged, missing, or short-weighted item without cancelling the whole order.
+              </p>
+              <select
+                value={refundItemLabel}
+                onChange={(e) => setRefundItemLabel(e.target.value)}
+                className="h-9 w-full rounded-xl border border-border bg-bg-surface px-2.5 text-xs focus:border-ink focus:outline-none"
+              >
+                <option value="">Order-level adjustment</option>
+                {(order.items ?? []).map((item) => (
+                  <option key={item.id} value={`${item.productNameSnapshot} (${item.variantLabelSnapshot})`}>
+                    {item.productNameSnapshot} — {formatINR(item.lineTotalPaise)}
+                  </option>
+                ))}
+              </select>
+              <input
+                type="number"
+                step="0.01"
+                min="1"
+                max={Math.round(order.grandTotalPaise) / 100}
+                value={refundAmount}
+                onChange={(e) => setRefundAmount(e.target.value)}
+                placeholder={`Amount in ₹ (max ${(order.grandTotalPaise / 100).toFixed(2)})`}
+                className="h-9 w-full rounded-xl border border-border px-3 text-xs tabular-nums focus:border-ink focus:outline-none"
+              />
+              <input
+                value={refundReason}
+                onChange={(e) => setRefundReason(e.target.value)}
+                placeholder="Reason (e.g. Crushed pack, missing item)"
+                className="h-9 w-full rounded-xl border border-border px-3 text-xs focus:border-ink focus:outline-none"
+              />
+              <Button type="submit" size="sm" variant="outline" loading={busy} className="w-full">
+                Record Partial Refund
+              </Button>
+            </form>
+          )}
+
+          <div className="space-y-2.5 rounded-2xl border border-border bg-bg-surface p-5 text-sm">
+            <div className="flex items-center gap-2 font-bold text-ink">
+              <Truck className="h-4 w-4 text-text-secondary" />
+              <h3>Delivery Rider</h3>
+            </div>
+            <select
+              disabled={busy}
+              value={order.assignedDriverId ?? ''}
+              onChange={(e) => void assignDriver(e.target.value)}
+              className="h-10 w-full rounded-xl border border-border bg-bg-surface px-3 text-xs font-semibold focus:border-ink focus:outline-none"
+            >
+              <option value="">Unassigned</option>
+              {drivers.map((d) => (
+                <option key={d.id} value={d.id}>
+                  {d.fullName} · {d.status.replace('_', ' ')} ({d.vehicleNumber})
+                </option>
+              ))}
+            </select>
+            {order.assignedDriver && (
+              <div className="rounded-xl bg-bg-page p-2.5 text-xs text-text-secondary">
+                <div className="font-semibold text-ink">{order.assignedDriver.fullName}</div>
+                <div>{order.assignedDriver.phone} · {order.assignedDriver.zone}</div>
+              </div>
             )}
           </div>
 

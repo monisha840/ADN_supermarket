@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { Link, useNavigate, useSearchParams } from 'react-router-dom';
+import { ArrowLeft, Eye, EyeOff, Lock, ShieldCheck, ShoppingBag } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 import { Button, Field, inputClass } from '../../components/ui/Primitives.tsx';
 
@@ -13,13 +14,22 @@ export function AuthPage() {
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const nextPath = getSafeNext(searchParams.get('next'));
-  const [mode, setMode] = useState<'login' | 'register'>('login');
+  const initialMode = searchParams.get('mode') === 'register' ? 'register' : 'login';
+
+  const [mode, setMode] = useState<'login' | 'register'>(initialMode);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
   const [phone, setPhone] = useState('');
   const [password, setPassword] = useState('');
+  const [showPassword, setShowPassword] = useState(false);
   const [loading, setLoading] = useState(false);
   const [error, setError] = useState<string | null>(null);
+
+  const switchMode = (nextMode: 'login' | 'register') => {
+    setMode(nextMode);
+    setError(null);
+    setShowPassword(false);
+  };
 
   const handleSubmit = async (e: React.FormEvent) => {
     e.preventDefault();
@@ -56,114 +66,152 @@ export function AuthPage() {
   };
 
   return (
-    <div className="mx-auto max-w-md px-4 py-14">
-      <div className="rounded-2xl border border-border bg-bg-surface p-7 shadow-sm">
-        <div className="text-center">
-          <h1 className="text-2xl font-extrabold tracking-tight text-ink">
-            {mode === 'login' ? 'Sign in to YelloMart' : 'Create your account'}
+    <div className="mx-auto max-w-md px-4 py-10 sm:py-14">
+      <Link
+        to="/"
+        className="mb-5 inline-flex items-center gap-1.5 text-xs font-semibold text-text-secondary transition-colors hover:text-ink"
+      >
+        <ArrowLeft className="h-3.5 w-3.5" />
+        <span>Back to YelloMart Home</span>
+      </Link>
+
+      <div className="overflow-hidden rounded-3xl border border-border bg-bg-surface shadow-sm">
+        {/* Focused top brand banner */}
+        <div className="border-b border-border bg-gradient-to-b from-brand-soft/70 to-bg-surface px-7 pt-7 pb-5 text-center">
+          <span className="mx-auto flex h-12 w-12 items-center justify-center rounded-2xl bg-brand text-ink shadow-sm">
+            <ShoppingBag className="h-6 w-6" strokeWidth={2.2} />
+          </span>
+          <h1 className="mt-4 text-2xl font-extrabold tracking-tight text-ink">
+            {mode === 'login' ? 'Sign In' : 'Create Account'}
           </h1>
-          <p className="mt-1 text-sm text-text-secondary">
-            Manage addresses, apply coupons, and track orders in real time.
+          <p className="mt-1 text-xs leading-relaxed text-text-secondary">
+            {mode === 'login'
+              ? 'Use your email or Google account to check out and track orders.'
+              : 'New to YelloMart? Set up your shopper profile in under a minute.'}
           </p>
         </div>
 
-        {isGuestCart && cart && cart.itemCount > 0 && (
-          <div className="mt-4 rounded-xl bg-brand-soft px-3.5 py-2.5 text-center text-xs font-medium text-ink tabular-nums">
-            Your {cart.itemCount} guest basket {cart.itemCount === 1 ? 'item' : 'items'} will sync automatically after sign-in.
-          </div>
-        )}
-
-        <div className="mt-6 grid grid-cols-2 gap-1 rounded-xl bg-bg-muted p-1">
-          <button
-            type="button"
-            onClick={() => {
-              setMode('login');
-              setError(null);
-            }}
-            className={`h-9 rounded-lg text-sm font-semibold transition-colors ${
-              mode === 'login' ? 'bg-bg-surface text-ink shadow-xs' : 'text-text-secondary hover:text-ink'
-            }`}
-          >
-            Sign In
-          </button>
-          <button
-            type="button"
-            onClick={() => {
-              setMode('register');
-              setError(null);
-            }}
-            className={`h-9 rounded-lg text-sm font-semibold transition-colors ${
-              mode === 'register' ? 'bg-bg-surface text-ink shadow-xs' : 'text-text-secondary hover:text-ink'
-            }`}
-          >
-            Register
-          </button>
-        </div>
-
-        {error && (
-          <div className="mt-4 rounded-xl border border-danger/30 bg-danger-soft px-3.5 py-2.5 text-xs text-danger">
-            {error}
-          </div>
-        )}
-
-        <form onSubmit={handleSubmit} className="mt-5 space-y-4">
-          {mode === 'register' && (
-            <Field label="Full Name">
-              <input
-                required
-                value={fullName}
-                onChange={(e) => setFullName(e.target.value)}
-                className={inputClass}
-                placeholder="Aarav Sharma"
-              />
-            </Field>
+        <div className="p-7">
+          {isGuestCart && cart && cart.itemCount > 0 && (
+            <div className="mb-4 rounded-xl border border-brand/50 bg-brand-soft px-3.5 py-2.5 text-center text-xs font-medium text-ink tabular-nums">
+              Your {cart.itemCount} guest basket {cart.itemCount === 1 ? 'item' : 'items'} will sync automatically once you continue.
+            </div>
           )}
-          <Field label="Email Address">
-            <input
-              type="email"
-              required
-              value={email}
-              onChange={(e) => setEmail(e.target.value)}
-              className={inputClass}
-              placeholder="you@example.com"
-            />
-          </Field>
-          {mode === 'register' && (
-            <Field label="Mobile Number (for WhatsApp order updates)">
-              <input
-                value={phone}
-                onChange={(e) => setPhone(e.target.value)}
-                className={inputClass}
-                placeholder="+91 9876543210"
-              />
-            </Field>
-          )}
-          <Field label="Password" hint={mode === 'register' ? 'Minimum 8 characters' : undefined}>
-            <input
-              type="password"
-              required
-              minLength={mode === 'register' ? 8 : 1}
-              value={password}
-              onChange={(e) => setPassword(e.target.value)}
-              className={inputClass}
-              placeholder="••••••••"
-            />
-          </Field>
 
-          <Button type="submit" className="w-full" size="lg" loading={loading}>
-            {mode === 'login' ? 'Sign In' : 'Create Account'}
+          {error && (
+            <div className="mb-4 rounded-xl border border-danger/30 bg-danger-soft px-3.5 py-2.5 text-xs font-medium text-danger">
+              {error}
+            </div>
+          )}
+
+          {/* Fastest 1-click sign-in path (Zepto/Blinkit style) */}
+          <Button variant="outline" className="w-full" size="lg" disabled={loading} onClick={handleGoogle}>
+            <ShieldCheck className="h-4 w-4 text-success" />
+            <span>Continue with Google</span>
           </Button>
-        </form>
 
-        <div className="my-5 flex items-center gap-3 text-xs text-text-secondary">
-          <div className="h-px flex-1 bg-border" />
-          <span>or</span>
-          <div className="h-px flex-1 bg-border" />
+          <div className="my-5 flex items-center gap-3 text-[11px] font-medium uppercase tracking-wider text-text-secondary">
+            <div className="h-px flex-1 bg-border" />
+            <span>{mode === 'login' ? 'or sign in with email' : 'or register with email'}</span>
+            <div className="h-px flex-1 bg-border" />
+          </div>
+
+          <form onSubmit={handleSubmit} className="space-y-4">
+            {mode === 'register' && (
+              <Field label="Full Name">
+                <input
+                  required
+                  value={fullName}
+                  onChange={(e) => setFullName(e.target.value)}
+                  className={inputClass}
+                  placeholder="Aarav Sharma"
+                />
+              </Field>
+            )}
+
+            <Field label="Email Address">
+              <input
+                type="email"
+                required
+                value={email}
+                onChange={(e) => setEmail(e.target.value)}
+                className={inputClass}
+                placeholder="you@example.com"
+                autoComplete="email"
+              />
+            </Field>
+
+            {mode === 'register' && (
+              <Field label="Mobile Number" hint="Optional — used for delivery coordination & WhatsApp updates">
+                <input
+                  value={phone}
+                  onChange={(e) => setPhone(e.target.value)}
+                  className={inputClass}
+                  placeholder="+91 9876543210"
+                />
+              </Field>
+            )}
+
+            <Field
+              label="Password"
+              hint={mode === 'register' ? 'Minimum 8 characters' : undefined}
+            >
+              <div className="relative">
+                <input
+                  type={showPassword ? 'text' : 'password'}
+                  required
+                  minLength={mode === 'register' ? 8 : 1}
+                  value={password}
+                  onChange={(e) => setPassword(e.target.value)}
+                  className={`${inputClass} pr-11`}
+                  placeholder={mode === 'login' ? 'Enter your password' : 'Create a strong password'}
+                  autoComplete={mode === 'login' ? 'current-password' : 'new-password'}
+                />
+                <button
+                  type="button"
+                  onClick={() => setShowPassword((prev) => !prev)}
+                  aria-label={showPassword ? 'Hide password' : 'Show password'}
+                  title={showPassword ? 'Hide password' : 'Show password'}
+                  className="absolute right-2 top-1/2 flex h-8 w-8 -translate-y-1/2 items-center justify-center rounded-lg text-text-secondary transition-colors hover:bg-bg-muted hover:text-ink"
+                >
+                  {showPassword ? <EyeOff className="h-4 w-4" /> : <Eye className="h-4 w-4" />}
+                </button>
+              </div>
+            </Field>
+
+            <Button type="submit" className="w-full" size="lg" loading={loading}>
+              <Lock className="h-4 w-4" />
+              <span>{mode === 'login' ? 'Sign In' : 'Create Account'}</span>
+            </Button>
+          </form>
+
+          {/* Single uncluttered toggle between primary Sign In and secondary Create Account */}
+          <div className="mt-6 border-t border-border pt-4 text-center text-xs text-text-secondary">
+            {mode === 'login' ? (
+              <>
+                New to YelloMart?{' '}
+                <button
+                  type="button"
+                  onClick={() => switchMode('register')}
+                  className="font-bold text-ink underline decoration-brand decoration-2 underline-offset-4 hover:opacity-80"
+                >
+                  Create an account
+                </button>
+              </>
+            ) : (
+              <>
+                Already have an account?{' '}
+                <button
+                  type="button"
+                  onClick={() => switchMode('login')}
+                  className="font-bold text-ink underline decoration-brand decoration-2 underline-offset-4 hover:opacity-80"
+                >
+                  Sign in instead
+                </button>
+              </>
+            )}
+          </div>
         </div>
-
-        <Button variant="outline" className="w-full" size="lg" disabled={loading} onClick={handleGoogle}>
-          Continue with Google
-        </Button>
       </div>
     </div>
   );

@@ -3,12 +3,15 @@ import path from 'node:path';
 import crypto from 'node:crypto';
 import { Router } from 'express';
 import multer from 'multer';
+import ExcelJS from 'exceljs';
+import { z } from 'zod';
 import { and, asc, desc, eq, ilike, inArray, or, sql } from 'drizzle-orm';
 import { db } from '../../src/db/index.ts';
 import {
   adminActivityLogs,
   categories,
   coupons,
+  deliveryDrivers,
   deliverySlots,
   inventoryMovements,
   notificationAttempts,
@@ -21,6 +24,7 @@ import {
   products,
   productVariants,
   storeSettings,
+  supportTickets,
   users,
 } from '../../src/db/schema.ts';
 import {
@@ -32,10 +36,10 @@ import {
   stockAdjustmentSchema,
   storeSettingsSchema,
 } from '../../shared/schemas.ts';
-import { computeDiscountPercent, rupeesToPaise, slugify } from '../../shared/pricing.ts';
+import { computeDiscountPercent, paiseToRupees, rupeesToPaise, slugify } from '../../shared/pricing.ts';
 import { MOVEMENT_TYPES, PAYMENT_STATUS, ROLE_CODES, type OrderStatus } from '../../shared/constants.ts';
 import { requireAuth, requireRole, type AuthRequest } from '../middleware/auth.ts';
-import { isSafeImageUrl } from '../utils/crypto.ts';
+import { isSafeImageUrl, safeCellForSpreadsheet } from '../utils/crypto.ts';
 import { env, isRazorpayConfigured, isWhatsAppLiveConfigured } from '../config/env.ts';
 import { getActiveWhatsAppMode } from '../integrations/whatsapp.ts';
 import { recordAdminActivity } from '../services/audit.service.ts';
@@ -47,11 +51,13 @@ import {
   getSalesReportData,
 } from '../services/report.service.ts';
 import { logger } from '../utils/logger.ts';
+import { adminOpsRouter } from './admin-ops.ts';
 
 export const adminRouter = Router();
 
 // Protect every admin route
 adminRouter.use(requireAuth, requireRole([ROLE_CODES.OWNER_ADMIN, ROLE_CODES.STAFF_MANAGER]));
+adminRouter.use(adminOpsRouter);
 
 const uploadsRoot = path.resolve(process.cwd(), 'uploads');
 fs.mkdirSync(uploadsRoot, { recursive: true });
@@ -79,6 +85,92 @@ const upload = multer({
     cb(null, true);
   },
 });
+
+const memoryUpload = multer({
+  storage: multer.memoryStorage(),
+  limits: { fileSize: 5 * 1024 * 1024 },
+  fileFilter: (_req, file, cb) => {
+    const ext = path.extname(file.originalname || '').toLowerCase();
+    const okExt = ext === '.xlsx' || ext === '.csv';
+    const okMime =
+      file.mimetype === 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet' ||
+      file.mimetype === 'text/csv' ||
+      file.mimetype === 'application/csv' ||
+      file.mimetype === 'application/octet-stream';
+    if (!okExt && !okMime) {
+      cb(new Error('Only .xlsx and .csv files are supported.'));
+      return;
+    }
+    cb(null, true);
+  },
+});
+
+const driverSchema = z.object({
+  fullName: z.string().trim().min(2).max(120),
+  phone: z.string().trim().min(7).max(20),
+  email: z.string().trim().email().optional().or(z.literal('')),
+  vehicleType: z.enum(['EV_SCOOTER', 'BIKE', 'VAN']).default('EV_SCOOTER'),
+  vehicleNumber: z.string().trim().min(3).max(32),
+  zone: z.string().trim().min(2).max(80).default('Central Zone'),
+  status: z.enum(['AVAILABLE', 'ON_DELIVERY', 'OFF_DUTY']).default('AVAILABLE'),
+  isActive: z.boolean().optional(),
+  ratingTenths: z.number().int().min(10).max(50).optional(),
+});
+
+const supportUpdateSchema = z.object({
+  status: z.enum(['OPEN', 'IN_PROGRESS', 'RESOLVED', 'REFUNDED', 'CLOSED']).optional(),
+  priority: z.enum(['LOW', 'NORMAL', 'HIGH', 'URGENT']).optional(),
+  refundAmountRupees: z.number().min(0).max(1000000).nullable().optional(),
+  adminNote: z.string().trim().max(1000).nullable().optional(),
+});
+
+function csvEscape(val: unknown): string {
+  const safe = String(safeCellForSpreadsheet(val));
+  if (/[",\n\r]/.test(safe)) {
+    return `"${safe.replace(/"/g, '""')}"`;
+  }
+  return safe;
+}
+
+function parseCsvRows(text: string): string[][] {
+  const rows: string[][] = [];
+  let row: string[] = [];
+  let field = '';
+  let inQuotes = false;
+  const cleaned = text.replace(/^\uFEFF/, '');
+  for (let i = 0; i < cleaned.length; i++) {
+    const ch = cleaned[i];
+    const next = cleaned[i + 1];
+    if (inQuotes) {
+      if (ch === '"' && next === '"') {
+        field += '"';
+        i++;
+      } else if (ch === '"') {
+        inQuotes = false;
+      } else {
+        field += ch;
+      }
+    } else {
+      if (ch === '"') {
+        inQuotes = true;
+      } else if (ch === ',') {
+        row.push(field.trim());
+        field = '';
+      } else if (ch === '\n' || ch === '\r') {
+        if (ch === '\r' && next === '\n') i++;
+        row.push(field.trim());
+        if (row.some((c) => c !== '')) rows.push(row);
+        row = [];
+        field = '';
+      } else {
+        field += ch;
+      }
+    }
+  }
+  row.push(field.trim());
+  if (row.some((c) => c !== '')) rows.push(row);
+  return rows;
+}
 
 function parseBody<T>(
   schema: { safeParse: (data: unknown) => { success: boolean; data?: T; error?: { issues: Array<{ path: PropertyKey[]; message: string }> } } },
@@ -110,22 +202,102 @@ adminRouter.post('/upload', upload.single('image'), (req, res) => {
 adminRouter.get('/overview', async (_req, res) => {
   try {
     const report = await getSalesReportData({ range: 'daily' });
-    const recentOrders = await db
-      .select()
-      .from(orders)
-      .orderBy(desc(orders.createdAt))
-      .limit(8);
+    const [
+      recentOrders,
+      recentActivity,
+      [{ totalProductsCount }],
+      [{ totalVariantsCount }],
+      [{ activeCouponsCount }],
+      driverStatusRows,
+      supportTypeRows,
+      supportOpenRows,
+      [{ totalRefundedPaise }],
+    ] = await Promise.all([
+      db.select().from(orders).orderBy(desc(orders.createdAt)).limit(8),
+      db
+        .select({
+          id: adminActivityLogs.id,
+          action: adminActivityLogs.action,
+          entityType: adminActivityLogs.entityType,
+          entityId: adminActivityLogs.entityId,
+          createdAt: adminActivityLogs.createdAt,
+          actorName: users.fullName,
+        })
+        .from(adminActivityLogs)
+        .innerJoin(users, eq(adminActivityLogs.actorUserId, users.id))
+        .orderBy(desc(adminActivityLogs.createdAt))
+        .limit(8),
+      db.select({ totalProductsCount: sql<number>`count(*)::int` }).from(products).where(eq(products.isActive, true)),
+      db.select({ totalVariantsCount: sql<number>`count(*)::int` }).from(productVariants).where(eq(productVariants.isActive, true)),
+      db.select({ activeCouponsCount: sql<number>`count(*)::int` }).from(coupons).where(eq(coupons.isActive, true)),
+      db
+        .select({ status: deliveryDrivers.status, count: sql<number>`count(*)::int` })
+        .from(deliveryDrivers)
+        .where(eq(deliveryDrivers.isActive, true))
+        .groupBy(deliveryDrivers.status),
+      db
+        .select({ type: supportTickets.type, count: sql<number>`count(*)::int` })
+        .from(supportTickets)
+        .groupBy(supportTickets.type),
+      db
+        .select({ status: supportTickets.status, count: sql<number>`count(*)::int` })
+        .from(supportTickets)
+        .groupBy(supportTickets.status),
+      db
+        .select({ totalRefundedPaise: sql<number>`coalesce(sum(${supportTickets.refundAmountPaise}), 0)::int` })
+        .from(supportTickets)
+        .where(eq(supportTickets.status, 'REFUNDED')),
+    ]);
+
+    const driverMap: Record<string, number> = {};
+    let totalDrivers = 0;
+    for (const r of driverStatusRows) {
+      driverMap[r.status] = r.count;
+      totalDrivers += r.count;
+    }
+
+    const supportStatusMap: Record<string, number> = {};
+    let totalTickets = 0;
+    for (const r of supportOpenRows) {
+      supportStatusMap[r.status] = r.count;
+      totalTickets += r.count;
+    }
+    const supportTypeMap: Record<string, number> = {};
+    for (const r of supportTypeRows) {
+      supportTypeMap[r.type] = r.count;
+    }
 
     res.json({
       data: {
         totals: report.totals,
         customerCount: report.customerCount,
         lowStockCount: report.lowStock.length,
+        totalProductsCount,
+        totalVariantsCount,
+        activeCouponsCount,
         timeSeries: report.timeSeries,
         bestSellers: report.bestSellers,
         byCategory: report.byCategory,
         lowStock: report.lowStock,
+        orderStatusCounts: report.orderStatusCounts,
+        paymentBreakdown: report.paymentBreakdown,
         recentOrders,
+        recentActivity,
+        driverStats: {
+          total: totalDrivers,
+          available: driverMap['AVAILABLE'] ?? 0,
+          onDelivery: driverMap['ON_DELIVERY'] ?? 0,
+          offDuty: driverMap['OFF_DUTY'] ?? 0,
+        },
+        supportStats: {
+          total: totalTickets,
+          open: (supportStatusMap['OPEN'] ?? 0) + (supportStatusMap['IN_PROGRESS'] ?? 0),
+          resolved: (supportStatusMap['RESOLVED'] ?? 0) + (supportStatusMap['REFUNDED'] ?? 0) + (supportStatusMap['CLOSED'] ?? 0),
+          refunds: supportTypeMap['REFUND'] ?? 0,
+          complaints: supportTypeMap['COMPLAINT'] ?? 0,
+          queries: (supportTypeMap['QUERY'] ?? 0) + (supportTypeMap['SUPPORT'] ?? 0),
+          totalRefundedPaise,
+        },
         integrations: {
           razorpayConfigured: isRazorpayConfigured(),
           whatsappMode: getActiveWhatsAppMode(),
@@ -398,6 +570,378 @@ adminRouter.post('/products', async (req: AuthRequest, res) => {
   }
 });
 
+// ---------- Bulk Products & Stocks Import / Export ----------
+adminRouter.get('/products/export', async (req, res) => {
+  try {
+    const format = String(req.query['format'] ?? 'xlsx').toLowerCase() === 'csv' ? 'csv' : 'xlsx';
+    const rows = await db
+      .select({
+        sku: productVariants.sku,
+        productName: products.name,
+        categoryName: categories.name,
+        variantLabel: productVariants.label,
+        mrpPaise: productVariants.mrpPaise,
+        sellingPricePaise: productVariants.sellingPricePaise,
+        stockQty: productVariants.stockQty,
+        lowStockThreshold: productVariants.lowStockThreshold,
+        isActive: productVariants.isActive,
+        productActive: products.isActive,
+        shortDescription: products.shortDescription,
+      })
+      .from(productVariants)
+      .innerJoin(products, eq(productVariants.productId, products.id))
+      .innerJoin(categories, eq(products.categoryId, categories.id))
+      .orderBy(asc(categories.name), asc(products.name), asc(productVariants.sortOrder));
+
+    const headers = [
+      'sku',
+      'product_name',
+      'category',
+      'variant_label',
+      'mrp_rupees',
+      'selling_price_rupees',
+      'stock_qty',
+      'low_stock_threshold',
+      'is_active',
+      'short_description',
+    ];
+
+    const records = rows.map((r) => ({
+      sku: r.sku,
+      product_name: r.productName,
+      category: r.categoryName,
+      variant_label: r.variantLabel,
+      mrp_rupees: paiseToRupees(r.mrpPaise),
+      selling_price_rupees: paiseToRupees(r.sellingPricePaise),
+      stock_qty: r.stockQty,
+      low_stock_threshold: r.lowStockThreshold,
+      is_active: r.isActive && r.productActive ? 'TRUE' : 'FALSE',
+      short_description: r.shortDescription ?? '',
+    }));
+
+    const stamp = new Date().toISOString().slice(0, 10);
+    if (format === 'csv') {
+      const lines = [
+        headers.join(','),
+        ...records.map((rec) => headers.map((h) => csvEscape(rec[h as keyof typeof rec])).join(',')),
+      ];
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="yellomart-products-stock-${stamp}.csv"`);
+      res.send(lines.join('\r\n'));
+      return;
+    }
+
+    const wb = new ExcelJS.Workbook();
+    wb.creator = 'YelloMart Operations';
+    wb.created = new Date();
+    const ws = wb.addWorksheet('Products & Stock');
+    ws.columns = headers.map((h) => ({ header: h, key: h, width: h === 'product_name' || h === 'short_description' ? 30 : 18 }));
+    for (const rec of records) {
+      ws.addRow({
+        sku: safeCellForSpreadsheet(rec.sku),
+        product_name: safeCellForSpreadsheet(rec.product_name),
+        category: safeCellForSpreadsheet(rec.category),
+        variant_label: safeCellForSpreadsheet(rec.variant_label),
+        mrp_rupees: rec.mrp_rupees,
+        selling_price_rupees: rec.selling_price_rupees,
+        stock_qty: rec.stock_qty,
+        low_stock_threshold: rec.low_stock_threshold,
+        is_active: rec.is_active,
+        short_description: safeCellForSpreadsheet(rec.short_description),
+      });
+    }
+    const buf = Buffer.from(await wb.xlsx.writeBuffer());
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="yellomart-products-stock-${stamp}.xlsx"`);
+    res.send(buf);
+  } catch (err) {
+    logger.error('Admin products export failed', err);
+    res.status(500).json({ error: { code: 'EXPORT_ERROR', message: 'Unable to export products and stock.' } });
+  }
+});
+
+adminRouter.get('/products/import-template', async (_req, res) => {
+  try {
+    const wb = new ExcelJS.Workbook();
+    const ws = wb.addWorksheet('Import Template');
+    ws.columns = [
+      { header: 'sku', key: 'sku', width: 18 },
+      { header: 'product_name', key: 'product_name', width: 28 },
+      { header: 'category', key: 'category', width: 22 },
+      { header: 'variant_label', key: 'variant_label', width: 16 },
+      { header: 'mrp_rupees', key: 'mrp_rupees', width: 14 },
+      { header: 'selling_price_rupees', key: 'selling_price_rupees', width: 20 },
+      { header: 'stock_qty', key: 'stock_qty', width: 12 },
+      { header: 'low_stock_threshold', key: 'low_stock_threshold', width: 20 },
+      { header: 'is_active', key: 'is_active', width: 12 },
+      { header: 'short_description', key: 'short_description', width: 32 },
+    ];
+    ws.addRow({
+      sku: 'YM-SAMPLE-500G',
+      product_name: 'Organic Jaggery Powder',
+      category: 'Groceries',
+      variant_label: '500 g',
+      mrp_rupees: 120,
+      selling_price_rupees: 99,
+      stock_qty: 40,
+      low_stock_threshold: 10,
+      is_active: 'TRUE',
+      short_description: 'Unrefined cane jaggery powder',
+    });
+    const buf = Buffer.from(await wb.xlsx.writeBuffer());
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', 'attachment; filename="yellomart-import-template.xlsx"');
+    res.send(buf);
+  } catch (err) {
+    logger.error('Admin template download failed', err);
+    res.status(500).json({ error: { code: 'EXPORT_ERROR', message: 'Unable to generate import template.' } });
+  }
+});
+
+adminRouter.post('/products/import', memoryUpload.single('file'), async (req: AuthRequest, res) => {
+  if (!req.file) {
+    res.status(400).json({ error: { code: 'NO_FILE', message: 'Upload a .xlsx or .csv file to import.' } });
+    return;
+  }
+
+  try {
+    const ext = path.extname(req.file.originalname || '').toLowerCase();
+    let parsedRows: Array<Record<string, string>> = [];
+
+    if (ext === '.csv' || req.file.mimetype.includes('csv')) {
+      const matrix = parseCsvRows(req.file.buffer.toString('utf8'));
+      if (matrix.length < 2) {
+        res.status(400).json({ error: { code: 'EMPTY_FILE', message: 'CSV file must contain a header row and at least one data row.' } });
+        return;
+      }
+      const header = matrix[0].map((h) => h.trim().toLowerCase().replace(/\s+/g, '_'));
+      parsedRows = matrix.slice(1).map((r) => {
+        const obj: Record<string, string> = {};
+        header.forEach((col, idx) => {
+          obj[col] = (r[idx] ?? '').trim();
+        });
+        return obj;
+      });
+    } else {
+      const wb = new ExcelJS.Workbook();
+      await wb.xlsx.load(req.file.buffer as unknown as Parameters<typeof wb.xlsx.load>[0]);
+      const ws = wb.worksheets[0];
+      if (!ws || ws.rowCount < 2) {
+        res.status(400).json({ error: { code: 'EMPTY_FILE', message: 'Spreadsheet must have a header row and at least one data row.' } });
+        return;
+      }
+      const headerRow = ws.getRow(1);
+      const headers: string[] = [];
+      headerRow.eachCell({ includeEmpty: true }, (cell, colNumber) => {
+        headers[colNumber] = String(cell.value ?? '').trim().toLowerCase().replace(/\s+/g, '_');
+      });
+      for (let r = 2; r <= ws.rowCount; r++) {
+        const row = ws.getRow(r);
+        const obj: Record<string, string> = {};
+        let hasValue = false;
+        headers.forEach((h, colNumber) => {
+          if (!h) return;
+          const rawVal = row.getCell(colNumber).value;
+          const valStr =
+            rawVal && typeof rawVal === 'object' && 'result' in rawVal
+              ? String((rawVal as { result?: unknown }).result ?? '')
+              : rawVal && typeof rawVal === 'object' && 'text' in rawVal
+                ? String((rawVal as { text?: unknown }).text ?? '')
+                : String(rawVal ?? '');
+          const trimmed = valStr.trim();
+          if (trimmed) hasValue = true;
+          obj[h] = trimmed;
+        });
+        if (hasValue) parsedRows.push(obj);
+      }
+    }
+
+    if (parsedRows.length > 1000) {
+      res.status(400).json({ error: { code: 'TOO_MANY_ROWS', message: 'Maximum 1,000 rows per import batch.' } });
+      return;
+    }
+
+    const allCats = await db.select().from(categories);
+    const catByName = new Map(allCats.map((c) => [c.name.trim().toLowerCase(), c]));
+    const catBySlug = new Map(allCats.map((c) => [c.slug.trim().toLowerCase(), c]));
+
+    let created = 0;
+    let updated = 0;
+    let skipped = 0;
+    const errors: Array<{ row: number; sku: string; reason: string }> = [];
+
+    for (let i = 0; i < parsedRows.length; i++) {
+      const rowNum = i + 2;
+      const r = parsedRows[i];
+      const sku = (r['sku'] || '').trim().toUpperCase();
+      if (!sku) {
+        skipped++;
+        errors.push({ row: rowNum, sku: '(blank)', reason: 'Missing SKU.' });
+        continue;
+      }
+
+      const mrpRupees = Number(r['mrp_rupees']);
+      const sellingRupees = Number(r['selling_price_rupees']);
+      const stockQty = Number(r['stock_qty']);
+      const thresholdRaw = r['low_stock_threshold'];
+      const lowStockThreshold = thresholdRaw !== undefined && thresholdRaw !== '' ? Math.round(Number(thresholdRaw)) : 10;
+      const isActiveRaw = (r['is_active'] ?? 'TRUE').toUpperCase();
+      const isActive = isActiveRaw !== 'FALSE' && isActiveRaw !== '0' && isActiveRaw !== 'NO';
+
+      if (!Number.isFinite(mrpRupees) || mrpRupees < 0 || !Number.isFinite(sellingRupees) || sellingRupees < 0) {
+        skipped++;
+        errors.push({ row: rowNum, sku, reason: 'Invalid MRP or selling price.' });
+        continue;
+      }
+      if (sellingRupees > mrpRupees) {
+        skipped++;
+        errors.push({ row: rowNum, sku, reason: 'Selling price cannot exceed MRP.' });
+        continue;
+      }
+      if (!Number.isFinite(stockQty) || stockQty < 0) {
+        skipped++;
+        errors.push({ row: rowNum, sku, reason: 'Stock quantity must be 0 or greater.' });
+        continue;
+      }
+
+      const cleanStock = Math.round(stockQty);
+      const mrpPaise = rupeesToPaise(mrpRupees);
+      const sellingPricePaise = rupeesToPaise(sellingRupees);
+
+      try {
+        await db.transaction(async (tx) => {
+          const [existingVar] = await tx
+            .select()
+            .from(productVariants)
+            .where(eq(productVariants.sku, sku))
+            .limit(1);
+
+          if (existingVar) {
+            await tx
+              .update(productVariants)
+              .set({
+                ...(r['variant_label'] ? { label: r['variant_label'] } : {}),
+                mrpPaise,
+                sellingPricePaise,
+                stockQty: cleanStock,
+                lowStockThreshold: Number.isFinite(lowStockThreshold) && lowStockThreshold >= 0 ? lowStockThreshold : existingVar.lowStockThreshold,
+                isActive,
+                updatedAt: new Date(),
+              })
+              .where(eq(productVariants.id, existingVar.id));
+
+            if (existingVar.stockQty !== cleanStock) {
+              await tx.insert(inventoryMovements).values({
+                variantId: existingVar.id,
+                actorUserId: req.user!.id,
+                movementType: MOVEMENT_TYPES.ADMIN_ADJUSTMENT,
+                qtyDelta: cleanStock - existingVar.stockQty,
+                qtyAfter: cleanStock,
+                reason: `Bulk import (${req.file!.originalname})`,
+              });
+            }
+            updated++;
+            return;
+          }
+
+          // New SKU → requires product_name & valid category
+          const productName = (r['product_name'] || '').trim();
+          const categoryKey = (r['category'] || '').trim().toLowerCase();
+          const cat = catByName.get(categoryKey) ?? catBySlug.get(slugify(categoryKey));
+          if (!productName || !cat) {
+            throw new Error(`New SKU requires valid product_name and existing category (got "${r['category'] || ''}").`);
+          }
+
+          const [existingProd] = await tx
+            .select()
+            .from(products)
+            .where(and(eq(products.categoryId, cat.id), ilike(products.name, productName)))
+            .limit(1);
+
+          let targetProductId = existingProd?.id;
+          if (!targetProductId) {
+            const [createdProd] = await tx
+              .insert(products)
+              .values({
+                categoryId: cat.id,
+                name: productName,
+                slug: `${slugify(productName)}-${crypto.randomBytes(2).toString('hex')}`,
+                shortDescription: r['short_description'] || null,
+                description: r['short_description'] || `${productName} fresh stock imported via bulk catalogue manager.`,
+                benefits: ['Quality checked', 'Store fresh'],
+                isFeatured: false,
+                isActive,
+              })
+              .returning();
+            targetProductId = createdProd.id;
+          }
+
+          const [newVar] = await tx
+            .insert(productVariants)
+            .values({
+              productId: targetProductId,
+              sku,
+              label: r['variant_label'] || 'Standard',
+              mrpPaise,
+              sellingPricePaise,
+              stockQty: cleanStock,
+              lowStockThreshold: Number.isFinite(lowStockThreshold) && lowStockThreshold >= 0 ? lowStockThreshold : 10,
+              isDefault: !existingProd,
+              isActive,
+              sortOrder: existingProd ? 5 : 0,
+            })
+            .returning();
+
+          if (cleanStock > 0) {
+            await tx.insert(inventoryMovements).values({
+              variantId: newVar.id,
+              actorUserId: req.user!.id,
+              movementType: MOVEMENT_TYPES.INITIAL_STOCK,
+              qtyDelta: cleanStock,
+              qtyAfter: cleanStock,
+              reason: `Bulk import (${req.file!.originalname})`,
+            });
+          }
+          created++;
+        });
+      } catch (rowErr) {
+        skipped++;
+        errors.push({
+          row: rowNum,
+          sku,
+          reason: rowErr instanceof Error ? rowErr.message : 'Unable to save row.',
+        });
+      }
+    }
+
+    await recordAdminActivity({
+      actorUserId: req.user!.id,
+      action: 'PRODUCTS_BULK_IMPORTED',
+      entityType: 'product_bulk_import',
+      afterJson: {
+        filename: req.file.originalname,
+        totalRows: parsedRows.length,
+        created,
+        updated,
+        skipped,
+      },
+    });
+
+    res.json({
+      data: {
+        totalRows: parsedRows.length,
+        created,
+        updated,
+        skipped,
+        errors: errors.slice(0, 30),
+      },
+    });
+  } catch (err) {
+    logger.error('Admin bulk product import failed', err);
+    res.status(400).json({ error: { code: 'IMPORT_FAILED', message: err instanceof Error ? err.message : 'Failed to parse uploaded file.' } });
+  }
+});
+
 adminRouter.patch('/products/:id', async (req: AuthRequest, res) => {
   const parsed = parseBody(productInputSchema, req.body);
   if (!parsed.ok) {
@@ -656,6 +1200,94 @@ adminRouter.get('/orders', async (req, res) => {
   }
 });
 
+adminRouter.get('/orders/export', async (req, res) => {
+  try {
+    const format = String(req.query['format'] ?? 'xlsx').toLowerCase() === 'csv' ? 'csv' : 'xlsx';
+    const status = typeof req.query['status'] === 'string' ? req.query['status'] : '';
+    const rows = await db
+      .select()
+      .from(orders)
+      .where(status && status !== 'ALL' ? eq(orders.orderStatus, status) : undefined)
+      .orderBy(desc(orders.createdAt))
+      .limit(1000);
+
+    const headers = [
+      'order_number',
+      'date',
+      'customer_name',
+      'customer_email',
+      'customer_phone',
+      'city',
+      'payment_method',
+      'payment_status',
+      'order_status',
+      'coupon_code',
+      'subtotal_rupees',
+      'discount_rupees',
+      'delivery_fee_rupees',
+      'grand_total_rupees',
+    ];
+    const records = rows.map((o) => ({
+      order_number: o.orderNumber,
+      date: new Date(o.createdAt).toISOString().slice(0, 10),
+      customer_name: o.customerSnapshot.name,
+      customer_email: o.customerSnapshot.email,
+      customer_phone: o.customerSnapshot.phone ?? o.shippingAddressSnapshot.phone ?? '',
+      city: o.shippingAddressSnapshot.city,
+      payment_method: o.paymentMethod,
+      payment_status: o.paymentStatus,
+      order_status: o.orderStatus,
+      coupon_code: o.couponCodeSnapshot ?? '',
+      subtotal_rupees: paiseToRupees(o.subtotalSellingPaise),
+      discount_rupees: paiseToRupees(o.couponDiscountPaise),
+      delivery_fee_rupees: paiseToRupees(o.deliveryFeePaise),
+      grand_total_rupees: paiseToRupees(o.grandTotalPaise),
+    }));
+
+    const stamp = new Date().toISOString().slice(0, 10);
+    if (format === 'csv') {
+      const lines = [
+        headers.join(','),
+        ...records.map((rec) => headers.map((h) => csvEscape(rec[h as keyof typeof rec])).join(',')),
+      ];
+      res.setHeader('Content-Type', 'text/csv; charset=utf-8');
+      res.setHeader('Content-Disposition', `attachment; filename="yellomart-orders-${stamp}.csv"`);
+      res.send(lines.join('\r\n'));
+      return;
+    }
+
+    const wb = new ExcelJS.Workbook();
+    wb.creator = 'YelloMart Operations';
+    const ws = wb.addWorksheet('Orders');
+    ws.columns = headers.map((h) => ({ header: h, key: h, width: h === 'customer_email' ? 28 : 18 }));
+    for (const rec of records) {
+      ws.addRow({
+        order_number: safeCellForSpreadsheet(rec.order_number),
+        date: rec.date,
+        customer_name: safeCellForSpreadsheet(rec.customer_name),
+        customer_email: safeCellForSpreadsheet(rec.customer_email),
+        customer_phone: safeCellForSpreadsheet(rec.customer_phone),
+        city: safeCellForSpreadsheet(rec.city),
+        payment_method: rec.payment_method,
+        payment_status: rec.payment_status,
+        order_status: rec.order_status,
+        coupon_code: safeCellForSpreadsheet(rec.coupon_code),
+        subtotal_rupees: rec.subtotal_rupees,
+        discount_rupees: rec.discount_rupees,
+        delivery_fee_rupees: rec.delivery_fee_rupees,
+        grand_total_rupees: rec.grand_total_rupees,
+      });
+    }
+    const buf = Buffer.from(await wb.xlsx.writeBuffer());
+    res.setHeader('Content-Type', 'application/vnd.openxmlformats-officedocument.spreadsheetml.sheet');
+    res.setHeader('Content-Disposition', `attachment; filename="yellomart-orders-${stamp}.xlsx"`);
+    res.send(buf);
+  } catch (err) {
+    logger.error('Admin orders export failed', err);
+    res.status(500).json({ error: { code: 'EXPORT_ERROR', message: 'Unable to export orders.' } });
+  }
+});
+
 adminRouter.get('/orders/:id', async (req, res) => {
   try {
     const orderId = String(req.params['id']);
@@ -671,10 +1303,60 @@ adminRouter.get('/orders/:id', async (req, res) => {
       .where(eq(orderStatusHistory.orderId, order.id))
       .orderBy(asc(orderStatusHistory.createdAt));
     const orderPayments = await db.select().from(payments).where(eq(payments.orderId, order.id));
-    res.json({ data: { ...order, items, history, payments: orderPayments } });
+    const assignedDriver = order.assignedDriverId
+      ? (await db.select().from(deliveryDrivers).where(eq(deliveryDrivers.id, order.assignedDriverId)).limit(1))[0] ?? null
+      : null;
+    res.json({ data: { ...order, items, history, payments: orderPayments, assignedDriver } });
   } catch (err) {
     logger.error('Admin order detail failed', err);
     res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Unable to load order.' } });
+  }
+});
+
+adminRouter.patch('/orders/:id/assign-driver', async (req: AuthRequest, res) => {
+  try {
+    const orderId = String(req.params['id']);
+    const rawDriverId = req.body?.driverId;
+    const driverId = typeof rawDriverId === 'string' && rawDriverId.trim() ? rawDriverId.trim() : null;
+
+    const [order] = await db.select().from(orders).where(eq(orders.id, orderId)).limit(1);
+    if (!order) {
+      res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Order not found.' } });
+      return;
+    }
+
+    let driverName = 'Unassigned';
+    if (driverId) {
+      const [driver] = await db.select().from(deliveryDrivers).where(eq(deliveryDrivers.id, driverId)).limit(1);
+      if (!driver) {
+        res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Selected driver not found.' } });
+        return;
+      }
+      driverName = driver.fullName;
+      if (order.orderStatus === 'OUT_FOR_DELIVERY' && driver.status === 'AVAILABLE') {
+        await db.update(deliveryDrivers).set({ status: 'ON_DELIVERY', updatedAt: new Date() }).where(eq(deliveryDrivers.id, driverId));
+      }
+    }
+
+    const [updated] = await db
+      .update(orders)
+      .set({ assignedDriverId: driverId, updatedAt: new Date() })
+      .where(eq(orders.id, orderId))
+      .returning();
+
+    await recordAdminActivity({
+      actorUserId: req.user!.id,
+      action: driverId ? 'ORDER_DRIVER_ASSIGNED' : 'ORDER_DRIVER_UNASSIGNED',
+      entityType: 'order',
+      entityId: orderId,
+      beforeJson: { assignedDriverId: order.assignedDriverId },
+      afterJson: { assignedDriverId: driverId, driverName, orderNumber: order.orderNumber },
+    });
+
+    res.json({ data: updated });
+  } catch (err) {
+    logger.error('Admin assign driver failed', err);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Unable to assign driver.' } });
   }
 });
 
@@ -753,7 +1435,7 @@ adminRouter.post('/orders/:id/cod-collected', async (req: AuthRequest, res) => {
   }
 });
 
-// ---------- Customers ----------
+// ---------- Customers (excludes OWNER_ADMIN & STAFF_MANAGER) ----------
 adminRouter.get('/customers', async (_req, res) => {
   try {
     const rows = await db
@@ -767,12 +1449,296 @@ adminRouter.get('/customers', async (_req, res) => {
         totalSpentPaise: sql<number>`(SELECT coalesce(sum(o.grand_total_paise), 0)::int FROM orders o WHERE o.user_id = users.id AND o.order_status <> 'CANCELLED' AND o.order_status <> 'PENDING_PAYMENT')`,
       })
       .from(users)
+      .where(
+        sql`NOT EXISTS (
+          SELECT 1 FROM user_roles ur
+          INNER JOIN roles r ON r.id = ur.role_id
+          WHERE ur.user_id = ${users.id}
+            AND r.code IN ('OWNER_ADMIN', 'STAFF_MANAGER')
+        )`,
+      )
       .orderBy(desc(users.createdAt));
 
     res.json({ data: rows });
   } catch (err) {
     logger.error('Admin customers list failed', err);
     res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Unable to load customers.' } });
+  }
+});
+
+// ---------- Delivery Drivers ----------
+adminRouter.get('/drivers', async (_req, res) => {
+  try {
+    const rows = await db
+      .select({
+        id: deliveryDrivers.id,
+        fullName: deliveryDrivers.fullName,
+        phone: deliveryDrivers.phone,
+        email: deliveryDrivers.email,
+        vehicleType: deliveryDrivers.vehicleType,
+        vehicleNumber: deliveryDrivers.vehicleNumber,
+        zone: deliveryDrivers.zone,
+        status: deliveryDrivers.status,
+        isActive: deliveryDrivers.isActive,
+        completedDeliveries: deliveryDrivers.completedDeliveries,
+        ratingTenths: deliveryDrivers.ratingTenths,
+        joinedAt: deliveryDrivers.joinedAt,
+        activeOrderCount: sql<number>`(SELECT count(*)::int FROM orders o WHERE o.assigned_driver_id = ${deliveryDrivers.id} AND o.order_status NOT IN ('DELIVERED', 'CANCELLED'))`,
+      })
+      .from(deliveryDrivers)
+      .orderBy(desc(deliveryDrivers.isActive), asc(deliveryDrivers.fullName));
+
+    res.json({ data: rows });
+  } catch (err) {
+    logger.error('Admin drivers list failed', err);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Unable to load drivers.' } });
+  }
+});
+
+adminRouter.post('/drivers', async (req: AuthRequest, res) => {
+  const parsed = parseBody(driverSchema, req.body);
+  if (!parsed.ok) {
+    res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: parsed.message, fieldErrors: parsed.fieldErrors } });
+    return;
+  }
+  try {
+    const [created] = await db
+      .insert(deliveryDrivers)
+      .values({
+        fullName: parsed.data.fullName,
+        phone: parsed.data.phone,
+        email: parsed.data.email || null,
+        vehicleType: parsed.data.vehicleType,
+        vehicleNumber: parsed.data.vehicleNumber.toUpperCase(),
+        zone: parsed.data.zone,
+        status: parsed.data.status,
+        isActive: parsed.data.isActive ?? true,
+        ratingTenths: parsed.data.ratingTenths ?? 48,
+      })
+      .returning();
+
+    await recordAdminActivity({
+      actorUserId: req.user!.id,
+      action: 'DRIVER_ADDED',
+      entityType: 'delivery_driver',
+      entityId: created.id,
+      afterJson: { fullName: created.fullName, zone: created.zone, vehicleNumber: created.vehicleNumber },
+    });
+    res.status(201).json({ data: created });
+  } catch (err) {
+    logger.error('Admin create driver failed', err);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Unable to add driver.' } });
+  }
+});
+
+adminRouter.patch('/drivers/:id', async (req: AuthRequest, res) => {
+  const parsed = parseBody(driverSchema.partial(), req.body);
+  if (!parsed.ok) {
+    res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: parsed.message } });
+    return;
+  }
+  try {
+    const id = String(req.params['id']);
+    const [before] = await db.select().from(deliveryDrivers).where(eq(deliveryDrivers.id, id)).limit(1);
+    if (!before) {
+      res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Driver not found.' } });
+      return;
+    }
+    const [updated] = await db
+      .update(deliveryDrivers)
+      .set({
+        ...(parsed.data.fullName !== undefined ? { fullName: parsed.data.fullName } : {}),
+        ...(parsed.data.phone !== undefined ? { phone: parsed.data.phone } : {}),
+        ...(parsed.data.email !== undefined ? { email: parsed.data.email || null } : {}),
+        ...(parsed.data.vehicleType !== undefined ? { vehicleType: parsed.data.vehicleType } : {}),
+        ...(parsed.data.vehicleNumber !== undefined ? { vehicleNumber: parsed.data.vehicleNumber.toUpperCase() } : {}),
+        ...(parsed.data.zone !== undefined ? { zone: parsed.data.zone } : {}),
+        ...(parsed.data.status !== undefined ? { status: parsed.data.status } : {}),
+        ...(parsed.data.isActive !== undefined ? { isActive: parsed.data.isActive } : {}),
+        ...(parsed.data.ratingTenths !== undefined ? { ratingTenths: parsed.data.ratingTenths } : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(deliveryDrivers.id, id))
+      .returning();
+
+    await recordAdminActivity({
+      actorUserId: req.user!.id,
+      action: 'DRIVER_UPDATED',
+      entityType: 'delivery_driver',
+      entityId: id,
+      beforeJson: { status: before.status, zone: before.zone },
+      afterJson: { status: updated.status, zone: updated.zone, isActive: updated.isActive },
+    });
+    res.json({ data: updated });
+  } catch (err) {
+    logger.error('Admin update driver failed', err);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Unable to update driver.' } });
+  }
+});
+
+adminRouter.delete('/drivers/:id', async (req: AuthRequest, res) => {
+  try {
+    const id = String(req.params['id']);
+    const [deleted] = await db.delete(deliveryDrivers).where(eq(deliveryDrivers.id, id)).returning();
+    if (!deleted) {
+      res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Driver not found.' } });
+      return;
+    }
+    await recordAdminActivity({
+      actorUserId: req.user!.id,
+      action: 'DRIVER_REMOVED',
+      entityType: 'delivery_driver',
+      entityId: id,
+      beforeJson: { fullName: deleted.fullName },
+    });
+    res.json({ data: { id: deleted.id } });
+  } catch (err) {
+    logger.error('Admin delete driver failed', err);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Unable to remove driver.' } });
+  }
+});
+
+// ---------- Support, Complaints, Refunds & Queries ----------
+adminRouter.get('/support', async (req, res) => {
+  try {
+    const type = typeof req.query['type'] === 'string' ? req.query['type'].toUpperCase() : 'ALL';
+    const status = typeof req.query['status'] === 'string' ? req.query['status'].toUpperCase() : 'ALL';
+    const q = typeof req.query['q'] === 'string' ? req.query['q'].trim() : '';
+
+    const conditions = [];
+    if (type && type !== 'ALL') conditions.push(eq(supportTickets.type, type));
+    if (status && status !== 'ALL') conditions.push(eq(supportTickets.status, status));
+    if (q) {
+      const pattern = `%${q}%`;
+      conditions.push(
+        or(
+          ilike(supportTickets.ticketNumber, pattern),
+          ilike(supportTickets.customerName, pattern),
+          ilike(supportTickets.customerEmail, pattern),
+          ilike(supportTickets.orderNumber, pattern),
+          ilike(supportTickets.topic, pattern),
+        ),
+      );
+    }
+
+    const tickets = await db
+      .select()
+      .from(supportTickets)
+      .where(conditions.length ? and(...conditions) : undefined)
+      .orderBy(desc(supportTickets.createdAt))
+      .limit(200);
+
+    const [statusRows, typeRows, [{ refundedPaise }]] = await Promise.all([
+      db.select({ status: supportTickets.status, count: sql<number>`count(*)::int` }).from(supportTickets).groupBy(supportTickets.status),
+      db.select({ type: supportTickets.type, count: sql<number>`count(*)::int` }).from(supportTickets).groupBy(supportTickets.type),
+      db
+        .select({ refundedPaise: sql<number>`coalesce(sum(${supportTickets.refundAmountPaise}), 0)::int` })
+        .from(supportTickets)
+        .where(eq(supportTickets.status, 'REFUNDED')),
+    ]);
+
+    const sMap: Record<string, number> = {};
+    for (const r of statusRows) sMap[r.status] = r.count;
+    const tMap: Record<string, number> = {};
+    for (const r of typeRows) tMap[r.type] = r.count;
+
+    res.json({
+      data: {
+        tickets,
+        counts: {
+          open: (sMap['OPEN'] ?? 0) + (sMap['IN_PROGRESS'] ?? 0),
+          resolved: (sMap['RESOLVED'] ?? 0) + (sMap['REFUNDED'] ?? 0) + (sMap['CLOSED'] ?? 0),
+          refunds: tMap['REFUND'] ?? 0,
+          complaints: tMap['COMPLAINT'] ?? 0,
+          queries: tMap['QUERY'] ?? 0,
+          support: tMap['SUPPORT'] ?? 0,
+          refundedPaise,
+        },
+      },
+    });
+  } catch (err) {
+    logger.error('Admin support list failed', err);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Unable to load support tickets.' } });
+  }
+});
+
+adminRouter.patch('/support/:id', async (req: AuthRequest, res) => {
+  const parsed = parseBody(supportUpdateSchema, req.body);
+  if (!parsed.ok) {
+    res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: parsed.message } });
+    return;
+  }
+  try {
+    const id = String(req.params['id']);
+    const [before] = await db.select().from(supportTickets).where(eq(supportTickets.id, id)).limit(1);
+    if (!before) {
+      res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Ticket not found.' } });
+      return;
+    }
+
+    const nextStatus = parsed.data.status ?? before.status;
+    const markResolved =
+      ['RESOLVED', 'REFUNDED', 'CLOSED'].includes(nextStatus) && !before.resolvedAt;
+
+    const [updated] = await db
+      .update(supportTickets)
+      .set({
+        ...(parsed.data.status !== undefined ? { status: parsed.data.status } : {}),
+        ...(parsed.data.priority !== undefined ? { priority: parsed.data.priority } : {}),
+        ...(parsed.data.refundAmountRupees !== undefined
+          ? {
+              refundAmountPaise:
+                parsed.data.refundAmountRupees === null
+                  ? null
+                  : rupeesToPaise(parsed.data.refundAmountRupees),
+            }
+          : {}),
+        ...(parsed.data.adminNote !== undefined ? { adminNote: parsed.data.adminNote } : {}),
+        ...(markResolved ? { resolvedAt: new Date() } : {}),
+        updatedAt: new Date(),
+      })
+      .where(eq(supportTickets.id, id))
+      .returning();
+
+    await recordAdminActivity({
+      actorUserId: req.user!.id,
+      action: updated.status === 'REFUNDED' ? 'REFUND_APPROVED' : 'SUPPORT_TICKET_UPDATED',
+      entityType: 'support_ticket',
+      entityId: id,
+      beforeJson: { status: before.status, priority: before.priority },
+      afterJson: {
+        ticketNumber: updated.ticketNumber,
+        status: updated.status,
+        priority: updated.priority,
+        refundAmountPaise: updated.refundAmountPaise,
+      },
+    });
+    res.json({ data: updated });
+  } catch (err) {
+    logger.error('Admin update support ticket failed', err);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Unable to update ticket.' } });
+  }
+});
+
+adminRouter.delete('/support/:id', async (req: AuthRequest, res) => {
+  try {
+    const id = String(req.params['id']);
+    const [deleted] = await db.delete(supportTickets).where(eq(supportTickets.id, id)).returning();
+    if (!deleted) {
+      res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Ticket not found.' } });
+      return;
+    }
+    await recordAdminActivity({
+      actorUserId: req.user!.id,
+      action: 'SUPPORT_TICKET_DELETED',
+      entityType: 'support_ticket',
+      entityId: id,
+      beforeJson: { ticketNumber: deleted.ticketNumber },
+    });
+    res.json({ data: { id: deleted.id } });
+  } catch (err) {
+    logger.error('Admin delete support ticket failed', err);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Unable to delete ticket.' } });
   }
 });
 
@@ -1105,6 +2071,13 @@ adminRouter.post('/delivery-slots', async (req: AuthRequest, res) => {
         sortOrder: parsed.data.sortOrder ?? 10,
       })
       .returning();
+    await recordAdminActivity({
+      actorUserId: req.user!.id,
+      action: 'DELIVERY_SLOT_CREATED',
+      entityType: 'delivery_slot',
+      entityId: created.id,
+      afterJson: { label: created.label, startTime: created.startTime, endTime: created.endTime },
+    });
     res.status(201).json({ data: created });
   } catch (err) {
     logger.error('Admin create slot failed', err);
@@ -1112,7 +2085,7 @@ adminRouter.post('/delivery-slots', async (req: AuthRequest, res) => {
   }
 });
 
-adminRouter.patch('/delivery-slots/:id/toggle', async (req, res) => {
+adminRouter.patch('/delivery-slots/:id/toggle', async (req: AuthRequest, res) => {
   try {
     const id = String(req.params['id']);
     const [existing] = await db.select().from(deliverySlots).where(eq(deliverySlots.id, id)).limit(1);
@@ -1125,6 +2098,13 @@ adminRouter.patch('/delivery-slots/:id/toggle', async (req, res) => {
       .set({ isActive: !existing.isActive })
       .where(eq(deliverySlots.id, id))
       .returning();
+    await recordAdminActivity({
+      actorUserId: req.user!.id,
+      action: updated.isActive ? 'DELIVERY_SLOT_ENABLED' : 'DELIVERY_SLOT_DISABLED',
+      entityType: 'delivery_slot',
+      entityId: id,
+      afterJson: { label: updated.label, isActive: updated.isActive },
+    });
     res.json({ data: updated });
   } catch (err) {
     logger.error('Admin toggle slot failed', err);

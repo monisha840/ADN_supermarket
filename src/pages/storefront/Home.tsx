@@ -1,5 +1,5 @@
-import React, { Suspense, lazy, useEffect, useMemo, useRef, useState } from 'react';
-import { Link, useNavigate } from 'react-router-dom';
+import React, { useEffect, useMemo, useRef, useState } from 'react';
+import { Link } from 'react-router-dom';
 import {
   ArrowRight,
   Check,
@@ -8,30 +8,20 @@ import {
   Clock,
   Copy,
   PackageCheck,
-  Search,
   ShieldCheck,
   ShoppingBasket,
   Tag,
   Truck,
   Wallet,
 } from 'lucide-react';
-import { motion } from 'motion/react';
 import { apiFetch } from '../../lib/api.ts';
 import { formatINR } from '../../lib/format.ts';
 import { useApp } from '../../context/AppContext.tsx';
 import { ProductCard } from '../../components/storefront/ProductCard.tsx';
-import { VoiceSearchButton } from '../../components/storefront/VoiceSearchButton.tsx';
+import { SlidingPromoHero } from '../../components/storefront/SlidingPromoHero.tsx';
 import { SafeImage, SkeletonCard } from '../../components/ui/Primitives.tsx';
 import { FaqAccordion } from './InfoPages.tsx';
 import type { OrderRecord, ProductSummary } from '../../types.ts';
-
-const GroceryHero3D = lazy(() =>
-  import('../../components/storefront/GroceryHero3D.tsx').then((m) => ({ default: m.GroceryHero3D })),
-);
-
-const HERO_FALLBACK = '/src/assets/images/hero_grocery_basket_1797961432276.jpg';
-
-const QUICK_SEARCH_TERMS = ['Basmati Rice', 'Paneer', 'Mangoes', 'Chips', 'Turmeric', 'Milk'];
 
 const PROMO_TILES = [
   {
@@ -140,8 +130,6 @@ function ProductShelf({
 
 export function HomePage() {
   const { user, recentSlugs, storeConfig, categories, activeCoupons, showToast } = useApp();
-  const navigate = useNavigate();
-  const [searchQuery, setSearchQuery] = useState('');
   const [allProducts, setAllProducts] = useState<ProductSummary[]>([]);
   const [buyAgainIds, setBuyAgainIds] = useState<string[]>([]);
   const [loading, setLoading] = useState(true);
@@ -252,12 +240,6 @@ export function HomePage() {
     return recentSlugs.map((slug) => bySlug.get(slug)).filter((p): p is ProductSummary => Boolean(p)).slice(0, 10);
   }, [allProducts, recentSlugs]);
 
-  const handleSearch = (e: React.FormEvent) => {
-    e.preventDefault();
-    const q = searchQuery.trim();
-    navigate(q ? `/catalog?q=${encodeURIComponent(q)}` : '/catalog');
-  };
-
   const copyCoupon = (code: string) => {
     navigator.clipboard?.writeText(code).catch(() => {});
     setCopiedCoupon(code);
@@ -267,113 +249,8 @@ export function HomePage() {
 
   return (
     <div>
-      {/* 1. Zepto/Blinkit-inspired Energetic Hero with Interactive 3D Grocery Basket */}
-      <section className="border-b border-border bg-bg-surface">
-        <div className="mx-auto max-w-7xl px-4 py-8 sm:px-6 lg:px-8 lg:py-10">
-          <div className="grid items-center gap-8 lg:grid-cols-12 lg:gap-10">
-            <motion.div
-              initial={{ opacity: 0, y: 12 }}
-              animate={{ opacity: 1, y: 0 }}
-              transition={{ duration: 0.35, ease: [0.16, 1, 0.3, 1] }}
-              className="lg:col-span-6"
-            >
-              <div className="inline-flex items-center gap-2 rounded-lg bg-brand-soft px-3 py-1 text-xs font-bold text-ink">
-                <Clock className="h-3.5 w-3.5 text-success" />
-                <span>Same-day slots · 7:00 AM – 8:30 PM</span>
-              </div>
-
-              <h1 className="mt-4 max-w-xl text-balance text-4xl font-extrabold leading-[1.06] tracking-tight text-ink sm:text-5xl lg:text-[52px]">
-                Everything in your kitchen, packed fresh &amp; delivered fast.
-              </h1>
-
-              <p className="mt-4 max-w-lg text-sm leading-relaxed text-text-secondary sm:text-base">
-                Browse <strong className="text-ink tabular-nums">{allProducts.length || 51} stocked essentials</strong> across all 10 supermarket aisles — distinct farm produce, authentic spices, aged rice, chilled dairy, crunchy snacks, beverages, and home care.
-              </p>
-
-              {/* Prominent storefront search */}
-              <form onSubmit={handleSearch} className="mt-6 flex max-w-lg gap-2">
-                <div className="relative flex-1">
-                  <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text-secondary" />
-                  <input
-                    type="search"
-                    value={searchQuery}
-                    onChange={(e) => setSearchQuery(e.target.value)}
-                    placeholder="Search mangoes, paneer, chips, rice…"
-                    aria-label="Search products"
-                    className="h-12 w-full rounded-xl border border-border bg-bg-page pl-10 pr-11 text-sm text-ink placeholder:text-text-secondary/80 focus:border-ink focus:bg-bg-surface focus:outline-none"
-                  />
-                  <div className="absolute right-2 top-1/2 -translate-y-1/2">
-                    <VoiceSearchButton
-                      onTranscript={(text) => {
-                        setSearchQuery(text);
-                        navigate(`/catalog?q=${encodeURIComponent(text)}`);
-                      }}
-                    />
-                  </div>
-                </div>
-                <button
-                  type="submit"
-                  className="h-12 shrink-0 rounded-xl bg-brand px-5 text-sm font-bold text-ink transition-colors hover:bg-brand-hover"
-                >
-                  Search
-                </button>
-              </form>
-
-              {/* Quick search links */}
-              <div className="mt-3 flex flex-wrap items-center gap-1.5 text-xs">
-                <span className="mr-1 font-medium text-text-secondary">Popular:</span>
-                {QUICK_SEARCH_TERMS.map((term) => (
-                  <Link
-                    key={term}
-                    to={`/catalog?q=${encodeURIComponent(term)}`}
-                    className="rounded-lg bg-bg-muted px-2.5 py-1 font-medium text-ink transition-colors hover:bg-brand"
-                  >
-                    {term}
-                  </Link>
-                ))}
-              </div>
-
-              <div className="mt-6 flex flex-wrap items-center gap-4 text-sm">
-                <Link
-                  to="/catalog"
-                  className="inline-flex h-11 items-center gap-2 rounded-xl bg-ink px-5 font-bold text-white transition-colors hover:bg-ink-soft"
-                >
-                  <span>Shop All Aisles</span>
-                  <ArrowRight className="h-4 w-4" />
-                </Link>
-                <Link
-                  to="/catalog?minDiscount=15"
-                  className="font-bold text-ink underline decoration-brand decoration-2 underline-offset-4 hover:opacity-75"
-                >
-                  Today’s 15%+ Deals
-                </Link>
-              </div>
-            </motion.div>
-
-            {/* Interactive 3D Grocery Basket Composition (lazy-loaded with image fallback) */}
-            <motion.div
-              initial={{ opacity: 0, scale: 0.98 }}
-              animate={{ opacity: 1, scale: 1 }}
-              transition={{ duration: 0.45, ease: [0.16, 1, 0.3, 1] }}
-              className="lg:col-span-6"
-            >
-              <div className="relative h-[340px] w-full overflow-hidden rounded-[22px] border border-border bg-gradient-to-b from-[#FAFAF7] via-[#FFFDF2] to-[#FEF9C3]/70 sm:h-[400px] lg:h-[430px]">
-                <Suspense
-                  fallback={
-                    <img
-                      src={HERO_FALLBACK}
-                      alt="YelloMart fresh grocery basket"
-                      className="h-full w-full object-cover"
-                    />
-                  }
-                >
-                  <GroceryHero3D />
-                </Suspense>
-              </div>
-            </motion.div>
-          </div>
-        </div>
-      </section>
+      {/* 1. Sliding Promotional Header (Christmas Offers, Deal of the Day, Best Offers, Steal Deals + 3D Basket Modal) */}
+      <SlidingPromoHero products={allProducts} />
 
       {/* 2. Zepto/Blinkit 3-Banner Merchandising Strip */}
       <section className="mx-auto max-w-7xl px-4 pt-8 pb-4 sm:px-6 lg:px-8">

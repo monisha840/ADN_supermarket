@@ -12,6 +12,8 @@ import { CheckoutPage } from './pages/storefront/CheckoutPage.tsx';
 import { AuthPage } from './pages/storefront/AuthPage.tsx';
 import { AccountPage } from './pages/storefront/AccountPage.tsx';
 import { OrderDetailPage } from './pages/storefront/OrderDetailPage.tsx';
+import { SupportCenterPage } from './pages/storefront/SupportCenterPage.tsx';
+import { SplashPreloader } from './components/storefront/SplashPreloader.tsx';
 import {
   AboutPage,
   ContactPage,
@@ -27,6 +29,8 @@ import { AdminProductsPage } from './pages/admin/AdminProducts.tsx';
 import { AdminCategoriesPage } from './pages/admin/AdminCategories.tsx';
 import { AdminOrderDetailPage, AdminOrdersPage } from './pages/admin/AdminOrders.tsx';
 import { AdminCustomersPage } from './pages/admin/AdminCustomers.tsx';
+import { AdminDriversPage } from './pages/admin/AdminDrivers.tsx';
+import { AdminSupportPage } from './pages/admin/AdminSupport.tsx';
 import { AdminCouponsPage } from './pages/admin/AdminCoupons.tsx';
 import { AdminReportsPage } from './pages/admin/AdminReports.tsx';
 import {
@@ -34,6 +38,11 @@ import {
   AdminNotificationsPage,
   AdminSettingsPage,
 } from './pages/admin/AdminOperations.tsx';
+import { AdminFulfillmentPage } from './pages/admin/AdminFulfillment.tsx';
+import { AdminInventoryOpsPage } from './pages/admin/AdminInventoryOps.tsx';
+import { AdminSuppliersPage } from './pages/admin/AdminSuppliers.tsx';
+import { AdminFinancePage } from './pages/admin/AdminFinance.tsx';
+import { AdminGrowthPage } from './pages/admin/AdminGrowth.tsx';
 
 function AppRoutes() {
   const { toasts, dismissToast } = useApp();
@@ -57,6 +66,8 @@ function AppRoutes() {
         <Route path="/refund-policy" element={<StoreLayout><RefundPolicyPage /></StoreLayout>} />
         <Route path="/privacy-policy" element={<StoreLayout><PrivacyPolicyPage /></StoreLayout>} />
         <Route path="/terms" element={<StoreLayout><TermsPage /></StoreLayout>} />
+        <Route path="/support" element={<StoreLayout><SupportCenterPage /></StoreLayout>} />
+        <Route path="/help" element={<StoreLayout><SupportCenterPage /></StoreLayout>} />
 
         {/* Owner / Admin Routes */}
         <Route path="/admin" element={<AdminGuard><AdminOverviewPage /></AdminGuard>} />
@@ -65,10 +76,17 @@ function AppRoutes() {
         <Route path="/admin/orders" element={<AdminGuard><AdminOrdersPage /></AdminGuard>} />
         <Route path="/admin/orders/:id" element={<AdminGuard><AdminOrderDetailPage /></AdminGuard>} />
         <Route path="/admin/customers" element={<AdminGuard><AdminCustomersPage /></AdminGuard>} />
+        <Route path="/admin/drivers" element={<AdminGuard><AdminDriversPage /></AdminGuard>} />
+        <Route path="/admin/support" element={<AdminGuard><AdminSupportPage /></AdminGuard>} />
         <Route path="/admin/coupons" element={<AdminGuard><AdminCouponsPage /></AdminGuard>} />
         <Route path="/admin/reports" element={<AdminGuard><AdminReportsPage /></AdminGuard>} />
         <Route path="/admin/notifications" element={<AdminGuard><AdminNotificationsPage /></AdminGuard>} />
         <Route path="/admin/activity" element={<AdminGuard><AdminActivityPage /></AdminGuard>} />
+        <Route path="/admin/fulfillment" element={<AdminGuard><AdminFulfillmentPage /></AdminGuard>} />
+        <Route path="/admin/inventory" element={<AdminGuard><AdminInventoryOpsPage /></AdminGuard>} />
+        <Route path="/admin/suppliers" element={<AdminGuard><AdminSuppliersPage /></AdminGuard>} />
+        <Route path="/admin/finance" element={<AdminGuard><AdminFinancePage /></AdminGuard>} />
+        <Route path="/admin/growth" element={<AdminGuard><AdminGrowthPage /></AdminGuard>} />
         <Route path="/admin/settings" element={<AdminGuard><AdminSettingsPage /></AdminGuard>} />
 
         {/* Fallback */}
@@ -97,7 +115,9 @@ export default function App() {
     <MotionConfig reducedMotion="user">
       <BrowserRouter>
         <AppProvider>
-          <AppRoutes />
+          <SplashPreloader>
+            <AppRoutes />
+          </SplashPreloader>
         </AppProvider>
       </BrowserRouter>
     </MotionConfig>

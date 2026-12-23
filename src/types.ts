@@ -197,6 +197,16 @@ export interface OrderRecord {
   deliverySlotSnapshot: { id?: string; label: string; date?: string | null } | null;
   customerNote: string | null;
   cancelledReason: string | null;
+  assignedDriverId?: string | null;
+  assignedDriver?: {
+    id: string;
+    fullName: string;
+    phone: string;
+    vehicleType: string;
+    vehicleNumber: string;
+    zone: string;
+    status: string;
+  } | null;
   placedAt: string | null;
   deliveredAt: string | null;
   cancelledAt: string | null;

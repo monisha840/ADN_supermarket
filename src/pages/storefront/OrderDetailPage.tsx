@@ -1,6 +1,6 @@
 import React, { useEffect, useState } from 'react';
 import { Link, useParams } from 'react-router-dom';
-import { ArrowLeft, CheckCircle2, Clock, Download, MapPin, Package, Printer, Truck, XCircle } from 'lucide-react';
+import { ArrowLeft, CheckCircle2, Clock, Download, HelpCircle, MapPin, Package, Printer, Truck, XCircle } from 'lucide-react';
 import { apiFetch, downloadAuthenticatedFile } from '../../lib/api.ts';
 import { formatDateTime, formatINR } from '../../lib/format.ts';
 import {
@@ -113,6 +113,12 @@ export function OrderDetailPage() {
             <Download className="h-4 w-4" />
             <span>Download Invoice</span>
           </Button>
+          <Link to={`/support?order=${encodeURIComponent(order.orderNumber)}&topic=refund`}>
+            <Button variant="outline">
+              <HelpCircle className="h-4 w-4" />
+              <span>Need Help / Refund</span>
+            </Button>
+          </Link>
           {canCustomerCancel(order.orderStatus) && (
             <Button variant="danger" onClick={() => setCancelOpen(true)}>
               Cancel Order
@@ -129,6 +135,7 @@ export function OrderDetailPage() {
           history={order.history}
           slotDate={order.deliverySlotSnapshot?.date}
           slotLabel={order.deliverySlotSnapshot?.label}
+          destinationLabel={order.shippingAddressSnapshot.label}
         />
       </div>
 

@@ -1,15 +1,31 @@
 import React, { useState } from 'react';
 import { Link, useNavigate } from 'react-router-dom';
-import { ArrowRight, Check, Copy, Minus, Plus, ShoppingBag, Sparkles, Tag, Trash2, X } from 'lucide-react';
+import { ArrowRight, Check, Copy, HelpCircle, Minus, Plus, ShoppingBag, Sparkles, Tag, Trash2, X } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 import { apiFetch } from '../../lib/api.ts';
 import { formatINR, pickBestCoupon } from '../../lib/format.ts';
 import { CartAddOnsCarousel } from '../../components/storefront/CartAddOnsCarousel.tsx';
+import { DeliverySlotCalendar } from '../../components/storefront/DeliverySlotCalendar.tsx';
+import { DriverTipSelector } from '../../components/storefront/DriverTipSelector.tsx';
 import { Button, EmptyState, SafeImage } from '../../components/ui/Primitives.tsx';
 import type { CartSummary } from '../../types.ts';
 
 export function CartPage() {
-  const { user, cart, isGuestCart, activeCoupons, updateCartQty, refreshCart, showToast } = useApp();
+  const {
+    user,
+    cart,
+    isGuestCart,
+    activeCoupons,
+    storeConfig,
+    driverTipRupees,
+    preferredDeliveryDate,
+    setPreferredDeliveryDate,
+    preferredSlotId,
+    setPreferredSlotId,
+    updateCartQty,
+    refreshCart,
+    showToast,
+  } = useApp();
   const navigate = useNavigate();
   const [couponInput, setCouponInput] = useState('');
   const [couponBusy, setCouponBusy] = useState(false);
@@ -173,6 +189,18 @@ export function CartPage() {
             ))}
           </div>
 
+          {(storeConfig?.deliverySlots?.length ?? 0) > 0 && (
+            <div className="rounded-2xl border border-border bg-bg-surface p-5">
+              <DeliverySlotCalendar
+                slots={storeConfig?.deliverySlots ?? []}
+                selectedDate={preferredDeliveryDate}
+                onSelectDate={setPreferredDeliveryDate}
+                selectedSlotId={preferredSlotId}
+                onSelectSlot={setPreferredSlotId}
+              />
+            </div>
+          )}
+
           <CartAddOnsCarousel />
         </div>
 
@@ -283,6 +311,8 @@ export function CartPage() {
               )}
             </div>
 
+            <DriverTipSelector compact />
+
             <div className="space-y-2.5 border-t border-border pt-4 text-sm">
               <div className="flex justify-between text-text-secondary">
                 <span>MRP Total</span>
@@ -314,6 +344,18 @@ export function CartPage() {
                 <span>Grand Total</span>
                 <span className="tabular-nums">{formatINR(cart.grandTotalPaise)}</span>
               </div>
+              {driverTipRupees > 0 && (
+                <>
+                  <div className="flex justify-between text-xs font-medium text-text-secondary">
+                    <span>Driver Tip (paid on delivery)</span>
+                    <span className="tabular-nums">+{formatINR(driverTipRupees * 100)}</span>
+                  </div>
+                  <div className="flex justify-between text-sm font-extrabold text-ink">
+                    <span>Est. Total incl. tip</span>
+                    <span className="tabular-nums">{formatINR(cart.grandTotalPaise + driverTipRupees * 100)}</span>
+                  </div>
+                </>
+              )}
             </div>
 
             <Button
@@ -335,6 +377,13 @@ export function CartPage() {
                 Please resolve stock issues above before checking out.
               </p>
             )}
+            <Link
+              to="/support"
+              className="flex items-center justify-center gap-1.5 pt-1 text-xs font-semibold text-text-secondary hover:text-ink"
+            >
+              <HelpCircle className="h-3.5 w-3.5" />
+              <span>Questions or refund help?</span>
+            </Link>
           </div>
         </aside>
       </div>

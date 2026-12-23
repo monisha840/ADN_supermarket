@@ -4,6 +4,8 @@ import { Banknote, CheckCircle2, CreditCard, MapPin, Plus, ShieldCheck, Sparkles
 import { useApp } from '../../context/AppContext.tsx';
 import { apiFetch } from '../../lib/api.ts';
 import { formatINR, pickBestCoupon } from '../../lib/format.ts';
+import { DeliverySlotCalendar } from '../../components/storefront/DeliverySlotCalendar.tsx';
+import { DriverTipSelector } from '../../components/storefront/DriverTipSelector.tsx';
 import { Button, Field, inputClass } from '../../components/ui/Primitives.tsx';
 import type { Address, CartSummary, OrderRecord } from '../../types.ts';
 
@@ -41,7 +43,20 @@ function loadRazorpayScript(): Promise<boolean> {
 }
 
 export function CheckoutPage() {
-  const { user, cart, activeCoupons, storeConfig, refreshCart, showToast } = useApp();
+  const {
+    user,
+    cart,
+    activeCoupons,
+    storeConfig,
+    driverTipRupees,
+    setDriverTipRupees,
+    preferredDeliveryDate,
+    setPreferredDeliveryDate,
+    preferredSlotId,
+    setPreferredSlotId,
+    refreshCart,
+    showToast,
+  } = useApp();
   const navigate = useNavigate();
 
   const [step, setStep] = useState<1 | 2 | 3 | 4>(1);
@@ -61,8 +76,6 @@ export function CheckoutPage() {
     isDefault: true,
   });
 
-  const [selectedSlotId, setSelectedSlotId] = useState<string>('');
-  const [deliveryDate, setDeliveryDate] = useState<string>(new Date().toISOString().slice(0, 10));
   const [paymentMethod, setPaymentMethod] = useState<'COD' | 'RAZORPAY'>('COD');
   const [customerNote, setCustomerNote] = useState('');
   const [selectedInstructions, setSelectedInstructions] = useState<string[]>([]);
@@ -90,12 +103,6 @@ export function CheckoutPage() {
       })
       .catch(() => {});
   }, [user, navigate]);
-
-  useEffect(() => {
-    if (storeConfig?.deliverySlots?.length && !selectedSlotId) {
-      setSelectedSlotId(storeConfig.deliverySlots[0].id);
-    }
-  }, [storeConfig, selectedSlotId]);
 
   if (!cart || cart.items.length === 0) {
     return (
@@ -141,6 +148,9 @@ export function CheckoutPage() {
     if (substitutionPref) {
       noteParts.push(`If OOS: ${substitutionPref}`);
     }
+    if (driverTipRupees > 0) {
+      noteParts.push(`Rider tip: Rs.${driverTipRupees} (on delivery)`);
+    }
     if (customerNote.trim()) {
       noteParts.push(customerNote.trim());
     }
@@ -158,8 +168,8 @@ export function CheckoutPage() {
         body: JSON.stringify({
           addressId: selectedAddressId,
           paymentMethod,
-          deliverySlotId: selectedSlotId || null,
-          deliveryDate,
+          deliverySlotId: preferredSlotId || null,
+          deliveryDate: preferredDeliveryDate,
           customerNote: combinedNote || undefined,
         }),
       });
@@ -221,6 +231,7 @@ export function CheckoutPage() {
         rzp.open();
       } else {
         showToast(`Order ${res.order.orderNumber} placed.`);
+        setDriverTipRupees(0);
         await refreshCart();
         navigate(`/orders/${res.order.id}`);
       }
@@ -232,7 +243,7 @@ export function CheckoutPage() {
   };
 
   const selectedAddress = addresses.find((a) => a.id === selectedAddressId);
-  const selectedSlot = storeConfig?.deliverySlots.find((s) => s.id === selectedSlotId);
+  const selectedSlot = storeConfig?.deliverySlots.find((s) => s.id === preferredSlotId);
   const steps = ['Address', 'Delivery Slot', 'Payment', 'Review'];
 
   const bestCoupon = pickBestCoupon(activeCoupons, cart.subtotalSellingPaise);
@@ -389,32 +400,14 @@ export function CheckoutPage() {
           {/* Step 2: Delivery Slot */}
           {step === 2 && (
             <div className="space-y-5 rounded-2xl border border-border bg-bg-surface p-6">
-              <h2 className="text-lg font-bold text-ink">Choose Delivery Date &amp; Slot</h2>
-              <Field label="Delivery Date">
-                <input
-                  type="date"
-                  min={new Date().toISOString().slice(0, 10)}
-                  value={deliveryDate}
-                  onChange={(e) => setDeliveryDate(e.target.value)}
-                  className={`${inputClass} max-w-xs`}
-                />
-              </Field>
-              <div className="grid gap-3 sm:grid-cols-2">
-                {(storeConfig?.deliverySlots ?? []).map((slot) => (
-                  <button
-                    key={slot.id}
-                    type="button"
-                    onClick={() => setSelectedSlotId(slot.id)}
-                    className={`rounded-xl border p-4 text-left text-sm font-medium transition-colors ${
-                      selectedSlotId === slot.id
-                        ? 'border-ink bg-ink text-white'
-                        : 'border-border bg-bg-surface text-ink hover:bg-bg-muted'
-                    }`}
-                  >
-                    {slot.label}
-                  </button>
-                ))}
-              </div>
+              <DeliverySlotCalendar
+                slots={storeConfig?.deliverySlots ?? []}
+                selectedDate={preferredDeliveryDate}
+                onSelectDate={setPreferredDeliveryDate}
+                selectedSlotId={preferredSlotId}
+                onSelectSlot={setPreferredSlotId}
+              />
+              <DriverTipSelector compact />
               {/* Delivery Instructions & Eco / No-Contact Toggles */}
               <div>
                 <div className="text-xs font-bold text-ink">Delivery Instructions &amp; Eco Preferences</div>
@@ -473,7 +466,12 @@ export function CheckoutPage() {
               </Field>
               <div className="flex gap-3">
                 <Button variant="outline" onClick={() => setStep(1)}>Back</Button>
-                <Button onClick={() => setStep(3)}>Continue to Payment</Button>
+                <Button
+                  disabled={(storeConfig?.deliverySlots?.length ?? 0) > 0 && !preferredSlotId}
+                  onClick={() => setStep(3)}
+                >
+                  Continue to Payment
+                </Button>
               </div>
             </div>
           )}
@@ -560,7 +558,7 @@ export function CheckoutPage() {
                 <div className="rounded-xl bg-bg-page p-4">
                   <div className="text-xs text-text-secondary">Delivery Slot</div>
                   <div className="mt-0.5 font-semibold text-ink">
-                    {deliveryDate}{selectedSlot ? ` · ${selectedSlot.label}` : ''}
+                    {preferredDeliveryDate}{selectedSlot ? ` · ${selectedSlot.label}` : ''}
                   </div>
                 </div>
                 <div className="rounded-xl bg-bg-page p-4">
@@ -580,6 +578,12 @@ export function CheckoutPage() {
                   <span className="font-semibold text-ink">If out of stock: </span>
                   {substitutionPref}
                 </div>
+                {driverTipRupees > 0 && (
+                  <div>
+                    <span className="font-semibold text-ink">Delivery Partner Tip: </span>
+                    ₹{driverTipRupees} (paid on delivery)
+                  </div>
+                )}
                 {customerNote.trim() && (
                   <div>
                     <span className="font-semibold text-ink">Note: </span>
@@ -665,6 +669,18 @@ export function CheckoutPage() {
               <span>Payable</span>
               <span className="tabular-nums">{formatINR(cart.grandTotalPaise)}</span>
             </div>
+            {driverTipRupees > 0 && (
+              <>
+                <div className="flex justify-between text-xs font-medium text-text-secondary">
+                  <span>Driver Tip (paid on delivery)</span>
+                  <span className="tabular-nums">+{formatINR(driverTipRupees * 100)}</span>
+                </div>
+                <div className="flex justify-between text-xs font-extrabold text-ink">
+                  <span>Est. Total incl. tip</span>
+                  <span className="tabular-nums">{formatINR(cart.grandTotalPaise + driverTipRupees * 100)}</span>
+                </div>
+              </>
+            )}
           </div>
         </aside>
       </div>

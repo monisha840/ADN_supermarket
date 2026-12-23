@@ -16,8 +16,10 @@ import {
   productReviews,
   products,
   productVariants,
+  promoBanners,
   roles,
   sessions,
+  supportTickets,
   userRoles,
   users,
   wishlists,
@@ -63,6 +65,7 @@ import {
   transitionOrderStatus,
 } from '../services/order.service.ts';
 import { generateInvoicePdfBuffer } from '../services/report.service.ts';
+import { recordAdminActivity } from '../services/audit.service.ts';
 import { logger } from '../utils/logger.ts';
 
 export const apiRouter = Router();
@@ -144,6 +147,31 @@ apiRouter.get('/coupons/active', async (_req, res) => {
   } catch (err) {
     logger.error('Failed to load active coupons', err);
     res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Unable to load offers.' } });
+  }
+});
+
+apiRouter.get('/banners', async (_req, res) => {
+  try {
+    const rows = await db
+      .select({
+        id: promoBanners.id,
+        badge: promoBanners.badge,
+        title: promoBanners.title,
+        subtitle: promoBanners.subtitle,
+        ctaLabel: promoBanners.ctaLabel,
+        ctaHref: promoBanners.ctaHref,
+        couponCode: promoBanners.couponCode,
+        theme: promoBanners.theme,
+        endsAt: promoBanners.endsAt,
+      })
+      .from(promoBanners)
+      .where(eq(promoBanners.isActive, true))
+      .orderBy(asc(promoBanners.sortOrder), desc(promoBanners.createdAt));
+
+    res.json({ data: rows });
+  } catch (err) {
+    logger.error('Failed to load banners', err);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Unable to load banners.' } });
   }
 });
 
@@ -272,6 +300,20 @@ apiRouter.post('/auth/login', async (req, res) => {
       expiresAt,
     });
 
+    const assignedRoleCodes = assignedRoles.map((r) => r.code);
+    if (
+      assignedRoleCodes.includes(ROLE_CODES.OWNER_ADMIN) ||
+      assignedRoleCodes.includes(ROLE_CODES.STAFF_MANAGER)
+    ) {
+      await recordAdminActivity({
+        actorUserId: user.id,
+        action: 'ADMIN_LOGIN',
+        entityType: 'auth',
+        entityId: user.id,
+        afterJson: { email: user.email, roles: assignedRoleCodes },
+      });
+    }
+
     res.json({
       data: {
         token,
@@ -381,6 +423,17 @@ apiRouter.post('/auth/setup-admin', optionalAuth, async (req: AuthRequest, res) 
         },
       };
     });
+
+    const claimedUserId = 'userId' in result ? result.userId : result.user?.id;
+    if (claimedUserId) {
+      await recordAdminActivity({
+        actorUserId: claimedUserId,
+        action: 'OWNER_ADMIN_CLAIMED',
+        entityType: 'user',
+        entityId: claimedUserId,
+        afterJson: { promotedExisting: result.promotedExisting },
+      });
+    }
 
     res.status(201).json({ data: result });
   } catch (err) {
@@ -1510,5 +1563,100 @@ apiRouter.get('/orders/:id/invoice', requireAuth, async (req: AuthRequest, res) 
   } catch (err) {
     logger.error('Invoice generation failed', err);
     res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Unable to generate invoice.' } });
+  }
+});
+
+// ---------- Storefront Support, Complaints, Refunds & Queries ----------
+apiRouter.post('/support/tickets', optionalAuth, async (req: AuthRequest, res) => {
+  try {
+    const body = req.body as Record<string, unknown>;
+    const rawTopic = String(body['topic'] ?? 'general').trim().toLowerCase();
+    const description = String(body['description'] ?? '').trim();
+    const customerEmail = String(body['email'] ?? req.user?.email ?? '').trim().toLowerCase();
+    const customerName = String(body['name'] ?? req.user?.fullName ?? (customerEmail.split('@')[0] || 'Customer')).trim().slice(0, 120);
+    const customerPhone = body['phone'] ? String(body['phone']).trim().slice(0, 32) : (req.user?.phone ?? null);
+    const orderNumber = body['orderNumber'] ? String(body['orderNumber']).trim().toUpperCase().slice(0, 40) : null;
+    const resolution = body['resolution'] ? String(body['resolution']).trim().slice(0, 120) : null;
+
+    if (!customerEmail || !customerEmail.includes('@')) {
+      res.status(400).json({ error: { code: 'INVALID_EMAIL', message: 'Please provide a valid email address.' } });
+      return;
+    }
+    if (description.length < 10) {
+      res.status(400).json({ error: { code: 'INVALID_DESC', message: 'Please describe your issue in at least 10 characters.' } });
+      return;
+    }
+
+    let type: 'REFUND' | 'COMPLAINT' | 'QUERY' | 'SUPPORT' = 'SUPPORT';
+    let topicLabel = 'General Store Help';
+    let priority: 'LOW' | 'NORMAL' | 'HIGH' | 'URGENT' = 'NORMAL';
+    if (rawTopic.includes('refund') || rawTopic.includes('replace')) {
+      type = 'REFUND';
+      topicLabel = 'Request Refund / Replacement';
+      priority = 'HIGH';
+    } else if (rawTopic.includes('late') || rawTopic.includes('missing') || rawTopic.includes('delay') || rawTopic.includes('complaint')) {
+      type = 'COMPLAINT';
+      topicLabel = 'Order Missing or Delayed';
+      priority = 'HIGH';
+    } else if (rawTopic.includes('payment') || rawTopic.includes('coupon') || rawTopic.includes('query')) {
+      type = 'QUERY';
+      topicLabel = 'Payment & Coupon Query';
+      priority = 'NORMAL';
+    }
+
+    let matchedOrderId: string | null = null;
+    if (orderNumber) {
+      const [ord] = await db
+        .select({ id: orders.id })
+        .from(orders)
+        .where(eq(orders.orderNumber, orderNumber))
+        .limit(1);
+      if (ord) matchedOrderId = ord.id;
+    }
+
+    const ticketNumber = `YM-SUP-${Math.floor(1000 + Math.random() * 9000)}-${Date.now().toString().slice(-3)}`;
+    const [created] = await db
+      .insert(supportTickets)
+      .values({
+        ticketNumber,
+        userId: req.user?.id ?? null,
+        orderId: matchedOrderId,
+        orderNumber: orderNumber || null,
+        customerName,
+        customerEmail,
+        customerPhone,
+        type,
+        topic: topicLabel,
+        resolution,
+        description: description.slice(0, 1500),
+        priority,
+        status: 'OPEN',
+      })
+      .returning();
+
+    res.status(201).json({ data: created });
+  } catch (err) {
+    logger.error('Create support ticket failed', err);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Unable to submit support query right now.' } });
+  }
+});
+
+apiRouter.get('/support/my-tickets', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const rows = await db
+      .select()
+      .from(supportTickets)
+      .where(
+        or(
+          eq(supportTickets.userId, req.user!.id),
+          eq(supportTickets.customerEmail, req.user!.email.toLowerCase()),
+        ),
+      )
+      .orderBy(desc(supportTickets.createdAt))
+      .limit(20);
+    res.json({ data: rows });
+  } catch (err) {
+    logger.error('Load user tickets failed', err);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Unable to load your support tickets.' } });
   }
 });

@@ -7,12 +7,15 @@ import {
   Clock,
   Copy,
   Heart,
+  HelpCircle,
+  Home,
   LayoutGrid,
   Menu,
   Minus,
   Plus,
   Search,
   ShoppingBag,
+  Sparkles,
   Trash2,
   User,
   X,
@@ -20,10 +23,12 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import { useApp } from '../../context/AppContext.tsx';
 import { apiFetch } from '../../lib/api.ts';
-import { formatINR } from '../../lib/format.ts';
+import { formatINR, pickBestCoupon } from '../../lib/format.ts';
 import { Button, SafeImage } from '../ui/Primitives.tsx';
 import { VoiceSearchButton } from '../storefront/VoiceSearchButton.tsx';
 import { CartAddOnsCarousel } from '../storefront/CartAddOnsCarousel.tsx';
+import { Cart3DIcon, MovableCart3DFab } from '../storefront/Cart3DLogo.tsx';
+import { DriverTipSelector } from '../storefront/DriverTipSelector.tsx';
 import { OfflineIndicator, PWAInstallButton } from '../storefront/PWAInstallButton.tsx';
 import type { ProductSummary } from '../../types.ts';
 
@@ -38,6 +43,7 @@ export function StoreLayout({ children }: { children: React.ReactNode }) {
     cartDrawerOpen,
     setCartDrawerOpen,
     cartBump,
+    driverTipRupees,
     wishlistIds,
     addToCart,
     updateCartQty,
@@ -63,6 +69,8 @@ export function StoreLayout({ children }: { children: React.ReactNode }) {
   const itemCount = cart?.itemCount ?? 0;
   const cartTotalPaise = cart?.grandTotalPaise ?? 0;
   const primaryCoupon = activeCoupons[0] ?? null;
+  const bestDrawerCoupon = cart ? pickBestCoupon(activeCoupons, cart.subtotalSellingPaise) : null;
+  const driverTipPaise = driverTipRupees * 100;
 
   // Cart button subtle bump feedback when adding items
   useEffect(() => {
@@ -215,6 +223,15 @@ export function StoreLayout({ children }: { children: React.ReactNode }) {
                 {storeConfig?.deliverySlots?.[0]?.label.split('·')[1]?.trim() ?? '7:00 AM – 8:30 PM'}
               </div>
             </div>
+          </Link>
+
+          {/* Explicit Home Link for quick return from any sub-page */}
+          <Link
+            to="/"
+            className="hidden h-10 shrink-0 items-center gap-1.5 rounded-xl px-2.5 text-sm font-semibold text-ink transition-colors hover:bg-bg-muted lg:inline-flex whitespace-nowrap"
+          >
+            <Home className="h-4 w-4" />
+            <span>Home</span>
           </Link>
 
           {/* All 10 Categories Mega-Dropdown */}
@@ -436,6 +453,14 @@ export function StoreLayout({ children }: { children: React.ReactNode }) {
             </Link>
 
             <Link
+              to="/support"
+              className="hidden h-10 items-center gap-1.5 rounded-xl px-2.5 text-sm font-medium text-ink transition-colors hover:bg-bg-muted xl:inline-flex whitespace-nowrap shrink-0"
+            >
+              <HelpCircle className="h-4 w-4" />
+              <span>Help</span>
+            </Link>
+
+            <Link
               to={user ? '/account' : '/login'}
               className="hidden h-10 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-ink transition-colors hover:bg-bg-muted sm:inline-flex whitespace-nowrap shrink-0"
             >
@@ -451,7 +476,7 @@ export function StoreLayout({ children }: { children: React.ReactNode }) {
               className="inline-flex h-11 items-center gap-2 rounded-xl bg-brand px-3.5 text-sm font-bold text-ink transition-colors hover:bg-brand-hover whitespace-nowrap shrink-0 sm:px-4"
               aria-label={`Open basket, ${itemCount} items`}
             >
-              <ShoppingBag className="h-4 w-4" strokeWidth={2.2} />
+              <Cart3DIcon size={22} rolling={bumpAnim} />
               {itemCount === 0 ? (
                 <span>My Cart</span>
               ) : (
@@ -516,14 +541,19 @@ export function StoreLayout({ children }: { children: React.ReactNode }) {
               ))}
             </div>
             <div className="flex flex-col gap-2 border-t border-border pt-3 text-sm font-medium">
+              <Link to="/" onClick={() => setMobileMenuOpen(false)} className="flex items-center gap-2 py-1 text-ink">
+                <Home className="h-4 w-4" />
+                Home
+              </Link>
               <Link to="/catalog" onClick={() => setMobileMenuOpen(false)} className="py-1 text-ink">
                 Shop All Products
               </Link>
               <Link to={user ? '/account' : '/login'} onClick={() => setMobileMenuOpen(false)} className="py-1 text-ink">
-                {user ? 'My Account & Orders' : 'Sign In / Register'}
+                {user ? 'My Account & Orders' : 'Sign In / Create Account'}
               </Link>
-              <Link to="/faq" onClick={() => setMobileMenuOpen(false)} className="py-1 text-ink">
-                Help &amp; FAQ
+              <Link to="/support" onClick={() => setMobileMenuOpen(false)} className="flex items-center gap-2 py-1 text-ink">
+                <HelpCircle className="h-4 w-4" />
+                Help, Support &amp; Refunds
               </Link>
               <Link to="/admin" onClick={() => setMobileMenuOpen(false)} className="py-1 text-ink">
                 Owner Dashboard
@@ -597,6 +627,7 @@ export function StoreLayout({ children }: { children: React.ReactNode }) {
               <h4 className="text-sm font-semibold text-white">Policies &amp; Info</h4>
               <ul className="mt-4 space-y-2 text-xs text-neutral-400">
                 <li><Link to="/about" className="hover:text-brand">About Us</Link></li>
+                <li><Link to="/support" className="hover:text-brand">Support &amp; Refunds</Link></li>
                 <li><Link to="/contact" className="hover:text-brand">Contact Us</Link></li>
                 <li><Link to="/faq" className="hover:text-brand">FAQs</Link></li>
                 <li><Link to="/shipping-policy" className="hover:text-brand">Shipping &amp; Delivery</Link></li>
@@ -775,7 +806,33 @@ export function StoreLayout({ children }: { children: React.ReactNode }) {
                   </ul>
                 )}
                 {cart && cart.items.length > 0 && (
-                  <CartAddOnsCarousel compact onNavigate={() => setCartDrawerOpen(false)} />
+                  <div className="mt-4 space-y-3">
+                    {bestDrawerCoupon && (!cart.coupon?.valid || bestDrawerCoupon.savingsPaise > cart.couponDiscountPaise) && (
+                      <div className="flex items-center justify-between gap-2 rounded-xl border border-success/30 bg-success-soft px-3 py-2.5">
+                        <div className="min-w-0">
+                          <div className="flex items-center gap-1 text-xs font-extrabold text-success">
+                            <Sparkles className="h-3.5 w-3.5 shrink-0" />
+                            <span className="truncate">Offer: {bestDrawerCoupon.coupon.code}</span>
+                          </div>
+                          <div className="text-[11px] font-medium text-ink tabular-nums">
+                            Save {formatINR(bestDrawerCoupon.savingsPaise)} in Basket
+                          </div>
+                        </div>
+                        <button
+                          type="button"
+                          onClick={() => {
+                            setCartDrawerOpen(false);
+                            navigate('/cart');
+                          }}
+                          className="shrink-0 rounded-lg bg-ink px-2.5 py-1 text-[11px] font-bold text-brand hover:bg-ink-soft"
+                        >
+                          Offers
+                        </button>
+                      </div>
+                    )}
+                    <DriverTipSelector compact />
+                    <CartAddOnsCarousel compact onNavigate={() => setCartDrawerOpen(false)} />
+                  </div>
                 )}
               </div>
 
@@ -808,6 +865,18 @@ export function StoreLayout({ children }: { children: React.ReactNode }) {
                       <span>Grand Total</span>
                       <span className="tabular-nums">{formatINR(cart.grandTotalPaise)}</span>
                     </div>
+                    {driverTipPaise > 0 && (
+                      <div className="flex justify-between text-xs font-medium text-text-secondary">
+                        <span>Driver Tip (paid on delivery)</span>
+                        <span className="tabular-nums">+{formatINR(driverTipPaise)}</span>
+                      </div>
+                    )}
+                    {driverTipPaise > 0 && (
+                      <div className="flex justify-between text-xs font-extrabold text-ink">
+                        <span>Total incl. tip</span>
+                        <span className="tabular-nums">{formatINR(cart.grandTotalPaise + driverTipPaise)}</span>
+                      </div>
+                    )}
                   </div>
                   <div className="mt-4 grid grid-cols-2 gap-2.5">
                     <Button
@@ -836,6 +905,7 @@ export function StoreLayout({ children }: { children: React.ReactNode }) {
           </div>
         )}
       </AnimatePresence>
+      <MovableCart3DFab />
       <OfflineIndicator />
     </div>
   );

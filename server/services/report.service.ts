@@ -126,7 +126,33 @@ export async function getSalesReportData(params: {
 
   const [{ customerCount }] = await db
     .select({ customerCount: sql<number>`count(*)::int` })
-    .from(users);
+    .from(users)
+    .where(
+      sql`NOT EXISTS (
+        SELECT 1 FROM user_roles ur
+        INNER JOIN roles r ON r.id = ur.role_id
+        WHERE ur.user_id = ${users.id}
+          AND r.code IN ('OWNER_ADMIN', 'STAFF_MANAGER')
+      )`,
+    );
+
+  const orderStatusCounts = await db
+    .select({
+      status: orders.orderStatus,
+      count: sql<number>`count(*)::int`,
+    })
+    .from(orders)
+    .groupBy(orders.orderStatus);
+
+  const paymentBreakdown = await db
+    .select({
+      method: orders.paymentMethod,
+      count: sql<number>`count(*)::int`,
+      revenuePaise: sql<number>`coalesce(sum(${orders.grandTotalPaise}), 0)::int`,
+    })
+    .from(orders)
+    .where(and(ne(orders.orderStatus, 'CANCELLED'), ne(orders.orderStatus, 'PENDING_PAYMENT')))
+    .groupBy(orders.paymentMethod);
 
   return {
     range: params.range,
@@ -138,6 +164,8 @@ export async function getSalesReportData(params: {
     bestSellers,
     byCategory,
     lowStock,
+    orderStatusCounts,
+    paymentBreakdown,
   };
 }
 

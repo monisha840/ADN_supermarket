@@ -1,7 +1,7 @@
 import React, { useEffect, useMemo, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { AlertTriangle, Minus, PackagePlus, Plus, Search, Upload, X } from 'lucide-react';
-import { apiFetch } from '../../lib/api.ts';
+import { AlertTriangle, CheckCircle2, Download, FileSpreadsheet, Minus, PackagePlus, Plus, Search, Upload, X } from 'lucide-react';
+import { apiFetch, downloadAuthenticatedFile } from '../../lib/api.ts';
 import { computeDiscountPercent, formatINR, paiseToRupees } from '../../lib/format.ts';
 import { useApp } from '../../context/AppContext.tsx';
 import { AdminLayout } from '../../components/layout/AdminLayout.tsx';
@@ -60,6 +60,16 @@ export function AdminProductsPage() {
   const [saving, setSaving] = useState(false);
   const [uploading, setUploading] = useState(false);
   const [toggleTarget, setToggleTarget] = useState<AdminProductRow | null>(null);
+  const [importModalOpen, setImportModalOpen] = useState(false);
+  const [importFile, setImportFile] = useState<File | null>(null);
+  const [importing, setImporting] = useState(false);
+  const [importResult, setImportResult] = useState<{
+    totalRows: number;
+    created: number;
+    updated: number;
+    skipped: number;
+    errors: Array<{ row: number; sku: string; reason: string }>;
+  } | null>(null);
 
   const [form, setForm] = useState({
     categoryId: '',
@@ -276,14 +286,80 @@ export function AdminProductsPage() {
     return products.filter((p) => p.variants.some((v) => v.stockQty <= v.lowStockThreshold));
   }, [products, lowStockOnly]);
 
+  const handleBulkExport = async (format: 'xlsx' | 'csv') => {
+    try {
+      await downloadAuthenticatedFile(
+        `/api/v1/admin/products/export?format=${format}`,
+        `yellomart-products-stock-${new Date().toISOString().slice(0, 10)}.${format}`,
+      );
+      showToast(`Exported products & stock as ${format.toUpperCase()}`);
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Export failed.', 'error');
+    }
+  };
+
+  const handleBulkImport = async (e: React.FormEvent) => {
+    e.preventDefault();
+    if (!importFile) {
+      showToast('Please select a .xlsx or .csv file first.', 'error');
+      return;
+    }
+    setImporting(true);
+    setImportResult(null);
+    try {
+      const fd = new FormData();
+      fd.append('file', importFile);
+      const res = await apiFetch<{
+        totalRows: number;
+        created: number;
+        updated: number;
+        skipped: number;
+        errors: Array<{ row: number; sku: string; reason: string }>;
+      }>('/api/v1/admin/products/import', {
+        method: 'POST',
+        requireAuth: true,
+        body: fd,
+      });
+      setImportResult(res);
+      showToast(`Import complete: ${res.created} created, ${res.updated} updated`);
+      await loadAll();
+    } catch (err) {
+      showToast(err instanceof Error ? err.message : 'Import failed.', 'error');
+    } finally {
+      setImporting(false);
+    }
+  };
+
   return (
     <AdminLayout
       title="Products & Inventory"
       actions={
-        <Button onClick={openCreate}>
-          <Plus className="h-4 w-4" />
-          <span>Add Product</span>
-        </Button>
+        <div className="flex flex-wrap items-center gap-2">
+          <Button size="sm" variant="outline" onClick={() => void handleBulkExport('xlsx')}>
+            <Download className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">Export XLSX</span>
+          </Button>
+          <Button size="sm" variant="outline" onClick={() => void handleBulkExport('csv')}>
+            <FileSpreadsheet className="h-3.5 w-3.5" />
+            <span className="hidden sm:inline">CSV</span>
+          </Button>
+          <Button
+            size="sm"
+            variant="dark"
+            onClick={() => {
+              setImportFile(null);
+              setImportResult(null);
+              setImportModalOpen(true);
+            }}
+          >
+            <Upload className="h-3.5 w-3.5" />
+            <span>Bulk Import</span>
+          </Button>
+          <Button size="sm" onClick={openCreate}>
+            <Plus className="h-4 w-4" />
+            <span>Add Product</span>
+          </Button>
+        </div>
       }
     >
       <div className="mb-5 flex flex-wrap items-center justify-between gap-3">
@@ -643,6 +719,96 @@ export function AdminProductsPage() {
               <div className="flex justify-end gap-3 border-t border-border pt-4">
                 <Button type="button" variant="outline" onClick={() => setModalOpen(false)}>Cancel</Button>
                 <Button type="submit" loading={saving}>{editingId ? 'Save Changes' : 'Create Product'}</Button>
+              </div>
+            </form>
+          </div>
+        </div>
+      )}
+
+      {/* Bulk Import Modal */}
+      {importModalOpen && (
+        <div className="fixed inset-0 z-50 flex items-center justify-center bg-black/50 p-4">
+          <div className="max-h-[90vh] w-full max-w-xl overflow-y-auto rounded-2xl bg-bg-surface p-6 shadow-2xl">
+            <div className="flex items-center justify-between border-b border-border pb-3">
+              <div>
+                <h2 className="text-lg font-bold text-ink">Bulk Import Products &amp; Stock</h2>
+                <p className="text-xs text-text-secondary">Upload .xlsx or .csv to update existing SKUs or add new ones.</p>
+              </div>
+              <button type="button" onClick={() => setImportModalOpen(false)} aria-label="Close import modal" className="rounded-lg p-1 hover:bg-bg-muted">
+                <X className="h-5 w-5" />
+              </button>
+            </div>
+
+            <div className="mt-4 flex flex-wrap items-center justify-between gap-2 rounded-xl bg-bg-page p-3.5 text-xs">
+              <div className="text-text-secondary">
+                Required columns: <span className="font-mono text-ink">sku, mrp_rupees, selling_price_rupees, stock_qty</span>
+              </div>
+              <Button
+                type="button"
+                size="sm"
+                variant="outline"
+                onClick={() =>
+                  downloadAuthenticatedFile('/api/v1/admin/products/import-template', 'yellomart-import-template.xlsx').catch(
+                    (err) => showToast(err instanceof Error ? err.message : 'Template download failed.', 'error'),
+                  )
+                }
+              >
+                <Download className="h-3.5 w-3.5" />
+                Template
+              </Button>
+            </div>
+
+            <form onSubmit={handleBulkImport} className="mt-4 space-y-4">
+              <label className="flex cursor-pointer flex-col items-center justify-center rounded-2xl border-2 border-dashed border-border bg-bg-page px-6 py-8 text-center transition-colors hover:border-ink">
+                <FileSpreadsheet className="h-8 w-8 text-text-secondary" />
+                <div className="mt-2 text-sm font-bold text-ink">
+                  {importFile ? importFile.name : 'Choose Excel (.xlsx) or CSV (.csv) file'}
+                </div>
+                <div className="mt-1 text-xs text-text-secondary">Max 5 MB · up to 1,000 rows per batch</div>
+                <input
+                  type="file"
+                  accept=".xlsx,.csv,text/csv,application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"
+                  className="hidden"
+                  onChange={(e) => setImportFile(e.target.files?.[0] ?? null)}
+                />
+              </label>
+
+              {importResult && (
+                <div className="rounded-xl border border-success/30 bg-success-soft p-4 text-xs">
+                  <div className="flex items-center gap-1.5 font-bold text-success">
+                    <CheckCircle2 className="h-4 w-4" />
+                    Import processed ({importResult.totalRows} rows)
+                  </div>
+                  <div className="mt-2 grid grid-cols-3 gap-2 tabular-nums">
+                    <div className="rounded-lg bg-bg-surface p-2 text-center">
+                      <div className="text-lg font-extrabold text-ink">{importResult.created}</div>
+                      <div className="text-[11px] text-text-secondary">Created</div>
+                    </div>
+                    <div className="rounded-lg bg-bg-surface p-2 text-center">
+                      <div className="text-lg font-extrabold text-success">{importResult.updated}</div>
+                      <div className="text-[11px] text-text-secondary">Updated</div>
+                    </div>
+                    <div className="rounded-lg bg-bg-surface p-2 text-center">
+                      <div className="text-lg font-extrabold text-danger">{importResult.skipped}</div>
+                      <div className="text-[11px] text-text-secondary">Skipped</div>
+                    </div>
+                  </div>
+                  {importResult.errors.length > 0 && (
+                    <ul className="mt-3 max-h-32 space-y-1 overflow-y-auto rounded-lg bg-bg-surface p-2.5 text-[11px] text-danger">
+                      {importResult.errors.map((err, idx) => (
+                        <li key={idx}>Row {err.row} ({err.sku}): {err.reason}</li>
+                      ))}
+                    </ul>
+                  )}
+                </div>
+              )}
+
+              <div className="flex justify-end gap-2 border-t border-border pt-4">
+                <Button type="button" variant="outline" onClick={() => setImportModalOpen(false)}>Close</Button>
+                <Button type="submit" loading={importing} disabled={!importFile}>
+                  <Upload className="h-4 w-4" />
+                  Run Import
+                </Button>
               </div>
             </form>
           </div>
