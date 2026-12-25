@@ -174,57 +174,94 @@ export function CheckoutPage() {
         }),
       });
 
+      if (paymentMethod === 'RAZORPAY' && res.order.orderStatus !== 'PENDING_PAYMENT') {
+        // Replayed request for an order that is already paid or cancelled: never reopen the payment popup.
+        await refreshCart();
+        navigate(`/orders/${res.order.id}`);
+        return;
+      }
+
       if (paymentMethod === 'RAZORPAY' && res.payment?.providerOrderId && res.razorpayKeyId) {
+        const orderId = res.order.id;
+        // Releases stock + puts the items back in the cart when the shopper does not pay.
+        const abandonPayment = async (message: string) => {
+          try {
+            const out = await apiFetch<{ cancelled: boolean }>('/api/v1/payments/razorpay/abandon', {
+              method: 'POST',
+              requireAuth: true,
+              body: JSON.stringify({ orderId }),
+            });
+            if (out.cancelled) {
+              await apiFetch(`/api/v1/orders/${orderId}/buy-again`, { method: 'POST', requireAuth: true }).catch(() => undefined);
+              showToast(message, 'info');
+              await refreshCart();
+              navigate('/cart');
+              return;
+            }
+          } catch {
+            // fall through to the order page; the server also expires unpaid orders after 30 minutes
+          }
+          await refreshCart();
+          navigate(`/orders/${orderId}`);
+        };
+
         const loaded = await loadRazorpayScript();
         if (!loaded || !window.Razorpay) {
-          showToast('Order created, but Razorpay modal failed to load. You can retry payment from order details.', 'error');
-          await refreshCart();
-          navigate(`/orders/${res.order.id}`);
+          await abandonPayment('Could not load the Razorpay payment window. Your items are back in your cart; please try again.');
           return;
         }
 
+        let settled = false;
         const rzp = new window.Razorpay({
           key: res.razorpayKeyId,
+          // Amount/currency come from the server-created Razorpay order; Checkout uses the order's amount.
           amount: res.payment.amountPaise,
           currency: 'INR',
           name: storeConfig?.storeName ?? 'YelloMart',
           description: `Order ${res.order.orderNumber}`,
           order_id: res.payment.providerOrderId,
           prefill: {
-            name: user?.fullName,
-            email: user?.email,
-            contact: user?.phone ?? '',
+            name: user?.fullName ?? '',
+            email: user?.email ?? '',
+            contact: addresses.find((a) => a.id === selectedAddressId)?.phone || user?.phone || '',
           },
+          notes: { orderNumber: res.order.orderNumber },
           theme: { color: '#171717' },
           handler: async (response: {
             razorpay_order_id: string;
             razorpay_payment_id: string;
             razorpay_signature: string;
           }) => {
+            settled = true;
             try {
               await apiFetch('/api/v1/payments/razorpay/verify', {
                 method: 'POST',
                 requireAuth: true,
                 body: JSON.stringify({
-                  orderId: res.order.id,
+                  orderId,
                   razorpayOrderId: response.razorpay_order_id,
                   razorpayPaymentId: response.razorpay_payment_id,
                   razorpaySignature: response.razorpay_signature,
                 }),
               });
+              setDriverTipRupees(0);
               showToast('Payment verified and order placed.');
             } catch (err) {
-              showToast(err instanceof Error ? err.message : 'Verification pending webhook confirmation.', 'info');
+              showToast(
+                err instanceof Error ? err.message : 'Payment received; confirmation is pending. Check the order page shortly.',
+                'info',
+              );
             } finally {
               await refreshCart();
-              navigate(`/orders/${res.order.id}`);
+              navigate(`/orders/${orderId}`);
             }
           },
           modal: {
+            confirm_close: true,
             ondismiss: async () => {
-              showToast('Payment modal closed. Order remains awaiting payment.', 'info');
-              await refreshCart();
-              navigate(`/orders/${res.order.id}`);
+              if (settled) return;
+              settled = true;
+              await abandonPayment('Payment was not completed. The order was cancelled and your items are back in your cart.');
             },
           },
         });
@@ -523,7 +560,7 @@ export function CheckoutPage() {
                   <div className="text-xs text-text-secondary">
                     {storeConfig?.razorpayConfigured
                       ? 'Payment signature and webhook are verified securely on our server.'
-                      : 'Unavailable until RAZORPAY_KEY_ID and RAZORPAY_KEY_SECRET are configured on the server.'}
+                      : 'Online payment is not available yet. Please choose Cash on Delivery.'}
                   </div>
                 </div>
               </label>

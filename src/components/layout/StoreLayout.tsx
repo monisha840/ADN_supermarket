@@ -23,7 +23,8 @@ import {
 import { AnimatePresence, motion } from 'motion/react';
 import { useApp } from '../../context/AppContext.tsx';
 import { apiFetch } from '../../lib/api.ts';
-import { formatINR, pickBestCoupon } from '../../lib/format.ts';
+import { formatINR, pickBestCoupon, realContact } from '../../lib/format.ts';
+import { nextDeliveryBadge } from '../../lib/slots.ts';
 import { Button, SafeImage } from '../ui/Primitives.tsx';
 import { VoiceSearchButton } from '../storefront/VoiceSearchButton.tsx';
 import { CartAddOnsCarousel } from '../storefront/CartAddOnsCarousel.tsx';
@@ -51,6 +52,7 @@ export function StoreLayout({ children }: { children: React.ReactNode }) {
     showToast,
   } = useApp();
   const [mobileMenuOpen, setMobileMenuOpen] = useState(false);
+  const deliveryBadge = nextDeliveryBadge(storeConfig?.deliverySlots, new Date());
   const [catMenuOpen, setCatMenuOpen] = useState(false);
   const [promoDismissed, setPromoDismissed] = useState(false);
   const [copiedCode, setCopiedCode] = useState(false);
@@ -218,10 +220,8 @@ export function StoreLayout({ children }: { children: React.ReactNode }) {
           >
             <Clock className="h-4 w-4 text-success" strokeWidth={2} />
             <div className="leading-tight">
-              <div className="text-[11px] font-bold text-ink">Same-day delivery</div>
-              <div className="text-[10px] text-text-secondary">
-                {storeConfig?.deliverySlots?.[0]?.label.split('·')[1]?.trim() ?? '7:00 AM – 8:30 PM'}
-              </div>
+              <div className="text-[11px] font-bold text-ink">{deliveryBadge.title}</div>
+              <div className="text-[10px] text-text-secondary">{deliveryBadge.window}</div>
             </div>
           </Link>
 
@@ -641,8 +641,13 @@ export function StoreLayout({ children }: { children: React.ReactNode }) {
             <div className="lg:col-span-2">
               <h4 className="text-sm font-semibold text-white">Store &amp; Account</h4>
               <ul className="mt-4 space-y-2 text-xs text-neutral-400">
-                <li className="text-neutral-200 tabular-nums">{storeConfig?.supportPhone || '+91 98765 43210'}</li>
-                <li className="break-all">{storeConfig?.supportEmail || 'support@yellomart.local'}</li>
+                {realContact(storeConfig?.supportPhone) && (
+                  <li className="text-neutral-200 tabular-nums">{realContact(storeConfig?.supportPhone)}</li>
+                )}
+                {realContact(storeConfig?.supportEmail) && (
+                  <li className="break-all">{realContact(storeConfig?.supportEmail)}</li>
+                )}
+                <li><Link to="/support" className="hover:text-brand">Help Center</Link></li>
                 <li>Daily · 7:00 AM – 8:30 PM</li>
                 <li className="pt-2"><Link to="/account" className="hover:text-brand">Track Orders</Link></li>
                 <li><Link to="/cart" className="hover:text-brand">Shopping Basket</Link></li>
@@ -656,7 +661,9 @@ export function StoreLayout({ children }: { children: React.ReactNode }) {
             <div className="flex flex-wrap items-center gap-3 text-[11px] text-neutral-400">
               <PWAInstallButton variant="footer" />
               <span className="rounded-md bg-neutral-800 px-2.5 py-1 text-neutral-200">Cash on Delivery Active</span>
-              <span className="rounded-md bg-neutral-800 px-2.5 py-1">Razorpay Setup Pending</span>
+              {storeConfig?.razorpayConfigured && (
+                <span className="rounded-md bg-neutral-800 px-2.5 py-1 text-neutral-200">UPI, Cards &amp; Net Banking</span>
+              )}
             </div>
           </div>
         </div>

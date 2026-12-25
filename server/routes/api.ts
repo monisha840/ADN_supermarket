@@ -40,8 +40,10 @@ import { computeDiscountPercent } from '../../shared/pricing.ts';
 import { ORDER_STATUS, PAYMENT_STATUS, ROLE_CODES } from '../../shared/constants.ts';
 import {
   assignRole,
+  clearSessionCookie,
   optionalAuth,
   requireAuth,
+  setSessionCookie,
   type AuthRequest,
 } from '../middleware/auth.ts';
 import { env, isRazorpayConfigured } from '../config/env.ts';
@@ -64,6 +66,7 @@ import {
   placeOrderTransactional,
   transitionOrderStatus,
 } from '../services/order.service.ts';
+import { abandonRazorpayOrder, recordRazorpayCapture } from '../services/payment.service.ts';
 import { generateInvoicePdfBuffer } from '../services/report.service.ts';
 import { recordAdminActivity } from '../services/audit.service.ts';
 import { logger } from '../utils/logger.ts';
@@ -243,6 +246,7 @@ apiRouter.post('/auth/register', async (req, res) => {
       expiresAt,
     });
 
+    setSessionCookie(res, token, expiresAt);
     res.status(201).json({
       data: {
         token,
@@ -314,6 +318,7 @@ apiRouter.post('/auth/login', async (req, res) => {
       });
     }
 
+    setSessionCookie(res, token, expiresAt);
     res.json({
       data: {
         token,
@@ -413,6 +418,7 @@ apiRouter.post('/auth/setup-admin', optionalAuth, async (req: AuthRequest, res) 
       return {
         promotedExisting: false,
         token,
+        expiresAt,
         user: {
           id: userRow.id,
           email: userRow.email,
@@ -435,6 +441,9 @@ apiRouter.post('/auth/setup-admin', optionalAuth, async (req: AuthRequest, res) 
       });
     }
 
+    if ('token' in result && result.token) {
+      setSessionCookie(res, result.token, result.expiresAt);
+    }
     res.status(201).json({ data: result });
   } catch (err) {
     if (err instanceof DomainError) {
@@ -454,8 +463,10 @@ apiRouter.post('/auth/logout', optionalAuth, async (req: AuthRequest, res) => {
         .set({ revokedAt: new Date() })
         .where(eq(sessions.tokenHash, req.sessionTokenHash));
     }
+    clearSessionCookie(res);
     res.json({ data: { ok: true } });
   } catch {
+    clearSessionCookie(res);
     res.json({ data: { ok: true } });
   }
 });
@@ -1377,37 +1388,64 @@ apiRouter.post('/payments/razorpay/verify', requireAuth, async (req: AuthRequest
     });
 
     if (!valid) {
+      logger.warn('Razorpay signature check failed', { orderId: order.id });
       res.status(400).json({ error: { code: 'INVALID_SIGNATURE', message: 'Payment verification failed.' } });
       return;
     }
 
-    await db
-      .update(payments)
-      .set({
-        providerPaymentId: parsed.data.razorpayPaymentId,
-        providerSignature: parsed.data.razorpaySignature,
-        status: 'CAPTURED',
-        verifiedVia: payment.verifiedVia === 'WEBHOOK' ? 'BOTH' : 'SIGNATURE',
-        updatedAt: new Date(),
-      })
-      .where(eq(payments.id, payment.id));
-
-    await db
-      .update(orders)
-      .set({ paymentStatus: PAYMENT_STATUS.PAID, updatedAt: new Date() })
-      .where(eq(orders.id, order.id));
-
-    const updatedOrder = await transitionOrderStatus({
-      orderId: order.id,
-      newStatus: ORDER_STATUS.PLACED,
+    // Amount is never taken from the browser: the gateway order was created server-side for order.grandTotalPaise.
+    const result = await recordRazorpayCapture({
+      providerOrderId: parsed.data.razorpayOrderId,
+      providerPaymentId: parsed.data.razorpayPaymentId,
+      signature: parsed.data.razorpaySignature,
+      via: 'SIGNATURE',
       actorUserId: req.user!.id,
-      note: 'Payment verified via Razorpay signature',
     });
+    const [updatedOrder] = await db.select().from(orders).where(eq(orders.id, order.id)).limit(1);
+
+    if (result.outcome === 'PAID_AFTER_CANCEL') {
+      res.status(409).json({
+        error: {
+          code: 'ORDER_ALREADY_CANCELLED',
+          message: 'Payment received, but this order was already cancelled. The store will refund you.',
+        },
+      });
+      return;
+    }
 
     res.json({ data: { verified: true, order: updatedOrder } });
   } catch (err) {
     logger.error('Razorpay verification failed', err);
     res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Unable to verify payment.' } });
+  }
+});
+
+// Shopper closed the Razorpay popup without paying: cancel the unpaid order and restock.
+apiRouter.post('/payments/razorpay/abandon', requireAuth, async (req: AuthRequest, res) => {
+  const orderId = typeof req.body?.orderId === 'string' ? req.body.orderId : '';
+  if (!/^[0-9a-f-]{36}$/i.test(orderId)) {
+    res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'orderId is required.' } });
+    return;
+  }
+  try {
+    const [order] = await db
+      .select()
+      .from(orders)
+      .where(and(eq(orders.id, orderId), eq(orders.userId, req.user!.id)))
+      .limit(1);
+    if (!order) {
+      res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Order not found.' } });
+      return;
+    }
+    const updated = await abandonRazorpayOrder({
+      orderId: order.id,
+      actorUserId: req.user!.id,
+      reason: 'Online payment was not completed (checkout closed)',
+    });
+    res.json({ data: { order: updated, cancelled: updated.orderStatus === ORDER_STATUS.CANCELLED } });
+  } catch (err) {
+    logger.error('Razorpay abandon failed', err);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Unable to cancel the unpaid order.' } });
   }
 });
 

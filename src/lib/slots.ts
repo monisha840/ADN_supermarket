@@ -140,3 +140,23 @@ export function buildDeliveryCalendar(
   }
   return days;
 }
+
+/**
+ * Header badge text: the next delivery window a customer can actually book.
+ * Same-day while any of today's slots is still bookable, otherwise tomorrow's first slot.
+ */
+export function nextDeliveryBadge(
+  slots: DeliverySlot[] | undefined,
+  now: Date,
+): { title: string; window: string } {
+  const active = (slots ?? [])
+    .filter((s) => s.isActive)
+    .sort((a, b) => parseTimeToMinutes(a.startTime) - parseTimeToMinutes(b.startTime));
+  if (active.length === 0) return { title: 'Same-day delivery', window: '7:00 AM – 8:30 PM' };
+
+  const windowText = (s: DeliverySlot) => s.label.split('·')[1]?.trim() || `${s.startTime} – ${s.endTime}`;
+  const todayISO = formatLocalDateISO(now);
+  const todaySlot = active.find((s) => evaluateSlotForDate(s, todayISO, now).state !== 'BLOCKED');
+  if (todaySlot) return { title: 'Same-day delivery', window: windowText(todaySlot) };
+  return { title: 'Next-day delivery', window: `Tomorrow · ${windowText(active[0])}` };
+}

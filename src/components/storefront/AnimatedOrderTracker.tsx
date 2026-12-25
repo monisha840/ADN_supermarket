@@ -14,6 +14,7 @@ import {
 } from 'lucide-react';
 import { ORDER_STATUS_LABELS, type OrderStatus } from '../../../shared/constants.ts';
 import { formatDateTime } from '../../lib/format.ts';
+import { formatLocalDateISO } from '../../lib/slots.ts';
 
 interface TrackerProps {
   status: OrderStatus;
@@ -95,6 +96,9 @@ export function AnimatedOrderTracker({
   const [driverPos, setDriverPos] = useState({ x: 68, y: 205, angle: 0 });
 
   const realStageIdx = resolveStageIndex(status);
+  // Orders booked into a later day's slot are scheduled, not "~20 mins" away.
+  const isScheduledLater =
+    !previewMode && realStageIdx === 0 && !!slotDate && slotDate > formatLocalDateISO(new Date());
   const effectiveProgress = previewMode
     ? previewProgress
     : STAGES[realStageIdx].progress;
@@ -159,6 +163,9 @@ export function AnimatedOrderTracker({
   }
 
   const activeStage = STAGES[activeStageIdx];
+  const headlineEta = isScheduledLater
+    ? `Scheduled for ${new Date(`${slotDate}T00:00:00`).toLocaleDateString('en-IN', { weekday: 'short', day: 'numeric', month: 'short' })}`
+    : activeStage.etaText;
   const progressPct = Math.round(effectiveProgress * 100);
 
   return (
@@ -172,7 +179,7 @@ export function AnimatedOrderTracker({
           </p>
           <h3 className="mt-0.5 text-lg font-extrabold tracking-tight text-white">
             {previewMode ? activeStage.label : ORDER_STATUS_LABELS[status]} ·{' '}
-            <span className="text-brand">{activeStage.etaText}</span>
+            <span className="text-brand">{headlineEta}</span>
           </h3>
           {(slotDate || slotLabel) && (
             <p className="mt-0.5 text-xs text-neutral-400">
@@ -378,7 +385,7 @@ export function AnimatedOrderTracker({
               <div className="text-[11px] text-neutral-400">
                 {previewMode
                   ? 'Interactive demo animation — tap “Stop Preview” to return to real order status.'
-                  : 'Stage updates sync from store order status in PostgreSQL.'}
+                  : 'This page updates automatically as the store processes your order.'}
               </div>
             </div>
           </div>

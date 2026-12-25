@@ -14,7 +14,7 @@ import {
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 import { apiFetch } from '../../lib/api.ts';
-import { formatDateTime } from '../../lib/format.ts';
+import { formatDateTime, realContact } from '../../lib/format.ts';
 import { Button, Field, inputClass } from '../../components/ui/Primitives.tsx';
 import { FaqAccordion } from './InfoPages.tsx';
 
@@ -131,7 +131,7 @@ export function SupportCenterPage() {
             <div>
               <div className="text-[11px] uppercase tracking-wider text-neutral-400">Call Store Desk</div>
               <div className="mt-0.5 text-sm font-bold tabular-nums text-white">
-                {storeConfig?.supportPhone || '+91 98765 43210'}
+                {realContact(storeConfig?.supportPhone) ?? 'Raise a ticket below'}
               </div>
             </div>
           </div>
@@ -140,7 +140,7 @@ export function SupportCenterPage() {
             <div>
               <div className="text-[11px] uppercase tracking-wider text-neutral-400">Email Support</div>
               <div className="mt-0.5 break-all text-sm font-bold text-white">
-                {storeConfig?.supportEmail || 'support@yellomart.local'}
+                {realContact(storeConfig?.supportEmail) ?? 'Raise a ticket below'}
               </div>
             </div>
           </div>
@@ -205,8 +205,14 @@ export function SupportCenterPage() {
                   Ticket {justSubmitted.ticketNumber} submitted ({justSubmitted.resolution || 'Under Review'})
                 </div>
                 <p className="mt-0.5 text-text-secondary">
-                  Keep this reference number handy or call our store desk at{' '}
-                  <strong className="text-ink">{storeConfig?.supportPhone || '+91 98765 43210'}</strong>.
+                  Keep this reference number handy
+                  {realContact(storeConfig?.supportPhone) ? (
+                    <>
+                      {' '}or call our store desk at{' '}
+                      <strong className="text-ink">{realContact(storeConfig?.supportPhone)}</strong>
+                    </>
+                  ) : null}
+                  .
                 </p>
               </div>
             </div>

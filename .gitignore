@@ -6,3 +6,10 @@ coverage/
 *.log
 .env*
 !.env.example
+
+# Vercel build output
+.vercel
+.vercel-stage/
+
+# Local image uploads (production uses Vercel Blob)
+uploads/

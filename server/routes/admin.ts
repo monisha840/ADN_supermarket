@@ -41,7 +41,15 @@ import { MOVEMENT_TYPES, PAYMENT_STATUS, ROLE_CODES, type OrderStatus } from '..
 import { requireAuth, requireRole, type AuthRequest } from '../middleware/auth.ts';
 import { isSafeImageUrl, safeCellForSpreadsheet } from '../utils/crypto.ts';
 import { env, isRazorpayConfigured, isWhatsAppLiveConfigured } from '../config/env.ts';
-import { getActiveWhatsAppMode } from '../integrations/whatsapp.ts';
+import {
+  connectEvolutionInstance,
+  EvolutionError,
+  getActiveWhatsAppMode,
+  getEvolutionQr,
+  getEvolutionStatus,
+  normalizeIndianPhone,
+  sendEvolutionText,
+} from '../integrations/whatsapp.ts';
 import { recordAdminActivity } from '../services/audit.service.ts';
 import { dispatchNotificationEvent } from '../services/notification.service.ts';
 import { DomainError, transitionOrderStatus } from '../services/order.service.ts';
@@ -60,7 +68,6 @@ adminRouter.use(requireAuth, requireRole([ROLE_CODES.OWNER_ADMIN, ROLE_CODES.STA
 adminRouter.use(adminOpsRouter);
 
 const uploadsRoot = path.resolve(process.cwd(), 'uploads');
-fs.mkdirSync(uploadsRoot, { recursive: true });
 
 const ALLOWED_MIMES: Record<string, string> = {
   'image/jpeg': '.jpg',
@@ -68,14 +75,9 @@ const ALLOWED_MIMES: Record<string, string> = {
   'image/webp': '.webp',
 };
 
+// Images are held in memory, then stored in Vercel Blob (production) or ./uploads (local dev).
 const upload = multer({
-  storage: multer.diskStorage({
-    destination: (_req, _file, cb) => cb(null, uploadsRoot),
-    filename: (_req, file, cb) => {
-      const ext = ALLOWED_MIMES[file.mimetype] ?? '.jpg';
-      cb(null, `${crypto.randomBytes(12).toString('hex')}${ext}`);
-    },
-  }),
+  storage: multer.memoryStorage(),
   limits: { fileSize: 5 * 1024 * 1024 },
   fileFilter: (_req, file, cb) => {
     if (!ALLOWED_MIMES[file.mimetype]) {
@@ -189,13 +191,30 @@ function parseBody<T>(
 }
 
 // ---------- Image Upload ----------
-adminRouter.post('/upload', upload.single('image'), (req, res) => {
+adminRouter.post('/upload', upload.single('image'), async (req, res) => {
   if (!req.file) {
     res.status(400).json({ error: { code: 'NO_FILE', message: 'Please choose an image file (JPG, PNG, WebP, max 5MB).' } });
     return;
   }
-  const safeName = path.basename(req.file.filename);
-  res.status(201).json({ data: { url: `/uploads/${safeName}` } });
+  const ext = ALLOWED_MIMES[req.file.mimetype] ?? '.jpg';
+  const fileName = `${crypto.randomBytes(12).toString('hex')}${ext}`;
+  try {
+    if (env.storageMode === 'blob') {
+      const { put } = await import('@vercel/blob');
+      const blob = await put(`products/${fileName}`, req.file.buffer, {
+        access: 'public',
+        contentType: req.file.mimetype,
+      });
+      res.status(201).json({ data: { url: blob.url } });
+      return;
+    }
+    await fs.promises.mkdir(uploadsRoot, { recursive: true });
+    await fs.promises.writeFile(path.join(uploadsRoot, fileName), req.file.buffer);
+    res.status(201).json({ data: { url: `/uploads/${fileName}` } });
+  } catch (err) {
+    logger.error('Image upload failed', err);
+    res.status(500).json({ error: { code: 'UPLOAD_FAILED', message: 'Could not store the image. Please try again.' } });
+  }
 });
 
 // ---------- Overview Dashboard ----------
@@ -1950,6 +1969,79 @@ adminRouter.post('/notifications/:id/retry', async (req: AuthRequest, res) => {
   }
 });
 
+// ---------- WhatsApp via self-hosted Evolution Go ----------
+function evolutionFailure(res: import('express').Response, err: unknown, fallback: string) {
+  const message = err instanceof Error ? err.message : fallback;
+  const status = err instanceof EvolutionError && err.httpStatus === 404 ? 404 : 502;
+  res.status(status).json({ error: { code: 'EVOLUTION_ERROR', message } });
+}
+
+adminRouter.get('/whatsapp/evolution/status', async (_req, res) => {
+  try {
+    res.json({ data: await getEvolutionStatus() });
+  } catch (err) {
+    logger.error('Evolution status failed', err);
+    evolutionFailure(res, err, 'Unable to read Evolution Go status.');
+  }
+});
+
+adminRouter.post('/whatsapp/evolution/connect', async (req: AuthRequest, res) => {
+  try {
+    const result = await connectEvolutionInstance();
+    await recordAdminActivity({
+      actorUserId: req.user!.id,
+      action: 'WHATSAPP_EVOLUTION_CONNECT',
+      entityType: 'whatsapp_instance',
+      entityId: env.evolutionInstance,
+    });
+    res.json({ data: result });
+  } catch (err) {
+    logger.error('Evolution connect failed', err);
+    evolutionFailure(res, err, 'Unable to start Evolution Go connection.');
+  }
+});
+
+adminRouter.get('/whatsapp/evolution/qr', async (_req, res) => {
+  try {
+    res.json({ data: await getEvolutionQr() });
+  } catch (err) {
+    evolutionFailure(res, err, 'Unable to fetch QR code.');
+  }
+});
+
+const evolutionTestSchema = z.object({
+  phone: z.string().trim().min(10).max(20),
+  text: z.string().trim().min(1).max(1000).optional(),
+});
+
+adminRouter.post('/whatsapp/evolution/test', async (req: AuthRequest, res) => {
+  const parsed = evolutionTestSchema.safeParse(req.body);
+  if (!parsed.success) {
+    res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid phone number (10+ digits).' } });
+    return;
+  }
+  const number = normalizeIndianPhone(parsed.data.phone);
+  if (number.length < 11) {
+    res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: 'Enter a valid phone number with country code.' } });
+    return;
+  }
+  const result = await sendEvolutionText(
+    number,
+    parsed.data.text || 'Test message from the store admin panel. WhatsApp via Evolution Go is working ✅',
+  );
+  await recordAdminActivity({
+    actorUserId: req.user!.id,
+    action: 'WHATSAPP_EVOLUTION_TEST',
+    entityType: 'whatsapp_instance',
+    entityId: env.evolutionInstance,
+  }).catch(() => {});
+  if (!result.success) {
+    res.status(502).json({ error: { code: 'EVOLUTION_ERROR', message: result.errorMessage ?? 'Send failed.' } });
+    return;
+  }
+  res.json({ data: { ok: true, to: number, providerMessageId: result.providerMessageId ?? null } });
+});
+
 // ---------- Activity Logs ----------
 adminRouter.get('/activity-logs', async (_req, res) => {
   try {
@@ -1990,7 +2082,7 @@ adminRouter.get('/settings', async (_req, res) => {
           razorpayMode: env.razorpayKeyId.startsWith('rzp_live_') ? 'LIVE' : isRazorpayConfigured() ? 'TEST' : 'NOT_CONFIGURED',
           whatsappMode: getActiveWhatsAppMode(),
           whatsappLiveConfigured: isWhatsAppLiveConfigured(),
-          storageMode: process.env['STORAGE_MODE'] ?? 'local',
+          storageMode: env.storageMode,
         },
       },
     });

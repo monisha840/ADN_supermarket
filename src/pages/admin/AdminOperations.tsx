@@ -1,11 +1,223 @@
 import React, { useEffect, useState } from 'react';
-import { Clock, Pencil, Plus, RotateCw, Trash2 } from 'lucide-react';
+import { Clock, Pencil, Plus, QrCode, RefreshCw, RotateCw, Send, Smartphone, Trash2 } from 'lucide-react';
 import { apiFetch } from '../../lib/api.ts';
 import { formatDateTime, paiseToRupees } from '../../lib/format.ts';
 import { useApp } from '../../context/AppContext.tsx';
 import { AdminLayout } from '../../components/layout/AdminLayout.tsx';
 import { Button, Field, inputClass, StatusText } from '../../components/ui/Primitives.tsx';
 import type { DeliverySlot } from '../../types.ts';
+
+type EvolutionStatus = {
+  mode: string;
+  evolutionSelected: boolean;
+  configured: boolean;
+  apiUrl: string | null;
+  instance: string;
+  instanceExists: boolean | null;
+  connected: boolean;
+  loggedIn: boolean;
+  error: string | null;
+};
+
+function EvolutionWhatsAppPanel() {
+  const { showToast } = useApp();
+  const [status, setStatus] = useState<EvolutionStatus | null>(null);
+  const [qr, setQr] = useState<string | null>(null);
+  const [busy, setBusy] = useState<'status' | 'connect' | 'qr' | 'test' | null>(null);
+  const [phone, setPhone] = useState('');
+  const [text, setText] = useState('');
+
+  const errMsg = (err: unknown, fallback: string) => (err instanceof Error && err.message ? err.message : fallback);
+
+  const loadStatus = async () => {
+    setBusy('status');
+    try {
+      const s = await apiFetch<EvolutionStatus>('/api/v1/admin/whatsapp/evolution/status', { requireAuth: true });
+      setStatus(s);
+      if (s.loggedIn) setQr(null);
+    } catch (err) {
+      showToast(errMsg(err, 'Unable to load WhatsApp status'), 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  useEffect(() => {
+    void loadStatus();
+  }, []);
+
+  // While a QR is shown, poll status so the panel flips to "Connected" after the scan.
+  useEffect(() => {
+    if (!qr) return;
+    const t = window.setInterval(async () => {
+      try {
+        const s = await apiFetch<EvolutionStatus>('/api/v1/admin/whatsapp/evolution/status', { requireAuth: true });
+        setStatus(s);
+        if (s.loggedIn) {
+          setQr(null);
+          showToast('WhatsApp linked successfully', 'success');
+        }
+      } catch {
+        /* keep polling */
+      }
+    }, 5000);
+    return () => window.clearInterval(t);
+  }, [qr]);
+
+  const fetchQr = async () => {
+    setBusy('qr');
+    try {
+      const res = await apiFetch<{ qrImage: string | null; code: string | null }>(
+        '/api/v1/admin/whatsapp/evolution/qr',
+        { requireAuth: true },
+      );
+      if (res.qrImage) setQr(res.qrImage);
+      else showToast('No QR code available yet — the phone may already be linked. Refresh status.', 'info');
+    } catch (err) {
+      showToast(errMsg(err, 'Unable to fetch QR code'), 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const connect = async () => {
+    setBusy('connect');
+    try {
+      const res = await apiFetch<{ created: boolean }>('/api/v1/admin/whatsapp/evolution/connect', {
+        method: 'POST',
+        requireAuth: true,
+        body: JSON.stringify({}),
+      });
+      showToast(res.created ? 'Instance created — scan the QR code' : 'Connection started — scan the QR code', 'info');
+    } catch (err) {
+      showToast(errMsg(err, 'Unable to start connection'), 'error');
+      setBusy(null);
+      return;
+    }
+    // Give Evolution Go a moment to generate the first QR code
+    await new Promise((r) => setTimeout(r, 2000));
+    await fetchQr();
+  };
+
+  const sendTest = async (e: React.FormEvent) => {
+    e.preventDefault();
+    setBusy('test');
+    try {
+      const res = await apiFetch<{ to: string }>('/api/v1/admin/whatsapp/evolution/test', {
+        method: 'POST',
+        requireAuth: true,
+        body: JSON.stringify({ phone, text: text.trim() || undefined }),
+      });
+      showToast(`Test message sent to +${res.to}`, 'success');
+    } catch (err) {
+      showToast(errMsg(err, 'Test message failed'), 'error');
+    } finally {
+      setBusy(null);
+    }
+  };
+
+  const tone: 'success' | 'warning' | 'danger' | 'neutral' = !status
+    ? 'neutral'
+    : status.loggedIn
+      ? 'success'
+      : status.error
+        ? 'danger'
+        : 'warning';
+  const label = !status
+    ? 'Checking…'
+    : status.loggedIn
+      ? 'Connected'
+      : status.connected
+        ? 'Waiting for QR scan'
+        : status.error
+          ? 'Not reachable'
+          : 'Disconnected';
+
+  return (
+    <div className="mb-5 rounded-2xl border border-border bg-bg-surface p-5">
+      <div className="flex flex-wrap items-start justify-between gap-3">
+        <div>
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">
+            <Smartphone className="h-4 w-4" />
+            WhatsApp connection (Evolution Go)
+          </h2>
+          <p className="mt-1 text-xs text-text-secondary">
+            Instance <span className="font-mono">{status?.instance ?? '—'}</span>
+            {status?.apiUrl ? <> at <span className="font-mono">{status.apiUrl}</span></> : null}
+            {' · '}Active mode: <span className="font-semibold text-ink">{status?.mode ?? '—'}</span>
+          </p>
+        </div>
+        <div className="flex flex-wrap items-center gap-2">
+          <StatusText tone={tone} label={label} />
+          <Button size="sm" variant="outline" onClick={() => void loadStatus()} loading={busy === 'status'}>
+            <RefreshCw className="h-3.5 w-3.5" />
+            Refresh
+          </Button>
+          <Button size="sm" variant="dark" onClick={() => void connect()} loading={busy === 'connect'} disabled={!status?.apiUrl}>
+            <QrCode className="h-3.5 w-3.5" />
+            {status?.loggedIn ? 'Reconnect' : 'Connect & show QR'}
+          </Button>
+        </div>
+      </div>
+
+      {status && !status.evolutionSelected && (
+        <p className="mt-3 rounded-xl border border-warning/30 bg-warning-soft px-3 py-2 text-xs text-ink">
+          Order notifications are not using Evolution Go. Set <span className="font-mono">WHATSAPP_MODE=evolution</span> in .env and restart the server to send them through this phone.
+        </p>
+      )}
+      {status?.error && (
+        <p className="mt-3 text-xs text-danger">{status.error}</p>
+      )}
+
+      <div className="mt-4 grid gap-5 md:grid-cols-[220px_1fr]">
+        <div className="flex min-h-[220px] items-center justify-center rounded-xl border border-dashed border-border bg-bg-muted p-2">
+          {qr ? (
+            <img src={qr} alt="WhatsApp link QR code" className="h-[200px] w-[200px]" />
+          ) : (
+            <div className="px-3 text-center text-xs text-text-secondary">
+              {status?.loggedIn ? 'Phone linked. No QR needed.' : 'Click “Connect & show QR”, then scan with WhatsApp → Linked devices → Link a device.'}
+              {!status?.loggedIn && status?.connected && (
+                <div className="mt-3">
+                  <Button size="sm" variant="outline" onClick={() => void fetchQr()} loading={busy === 'qr'}>
+                    Show QR
+                  </Button>
+                </div>
+              )}
+            </div>
+          )}
+        </div>
+
+        <form onSubmit={sendTest} className="space-y-3">
+          <Field label="Send test message to" htmlFor="evo-test-phone" hint="Indian numbers can be 10 digits; 91 is added automatically.">
+            <input
+              id="evo-test-phone"
+              className={inputClass}
+              value={phone}
+              onChange={(e) => setPhone(e.target.value)}
+              placeholder="98765 43210"
+              inputMode="tel"
+              required
+            />
+          </Field>
+          <Field label="Message (optional)" htmlFor="evo-test-text">
+            <input
+              id="evo-test-text"
+              className={inputClass}
+              value={text}
+              onChange={(e) => setText(e.target.value)}
+              placeholder="Test message from the store admin panel"
+              maxLength={1000}
+            />
+          </Field>
+          <Button type="submit" size="sm" loading={busy === 'test'} disabled={!status?.loggedIn || phone.trim().length < 10}>
+            <Send className="h-3.5 w-3.5" />
+            Send test message
+          </Button>
+        </form>
+      </div>
+    </div>
+  );
+}
 
 export function AdminNotificationsPage() {
   const { showToast } = useApp();
@@ -41,9 +253,11 @@ export function AdminNotificationsPage() {
 
   return (
     <AdminLayout title="WhatsApp Notification Log">
+      <EvolutionWhatsAppPanel />
+
       {data && !data.liveConfigured && (
         <div className="mb-5 rounded-xl border border-warning/30 bg-warning-soft px-4 py-3 text-xs text-ink">
-          <strong>Mock adapter active:</strong> WhatsApp Business Cloud API credentials are not configured. Events are safely recorded below with status <strong>MOCK_LOGGED</strong> and are never falsely marked as delivered.
+          <strong>Mock adapter active:</strong> No live WhatsApp provider is configured (Evolution Go or WhatsApp Business Cloud API). Events are safely recorded below with status <strong>MOCK_LOGGED</strong> and are never falsely marked as delivered.
         </div>
       )}
 

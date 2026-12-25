@@ -251,14 +251,10 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
 
   useEffect(() => {
     void refreshConfig();
-    const unsub = onAuthStateChanged(firebaseAuth, async (fbUser) => {
-      if (fbUser || getMemorySessionToken()) {
-        await refreshUser();
-      } else {
-        setUser(null);
-        setServerCart(null);
-        setWishlistIds(new Set());
-      }
+    // Always ask the server: an email/password session lives in an HttpOnly cookie
+    // that page scripts cannot see, so a reload must not assume the user is signed out.
+    const unsub = onAuthStateChanged(firebaseAuth, async () => {
+      await refreshUser();
       setAuthLoading(false);
     });
     return () => unsub();

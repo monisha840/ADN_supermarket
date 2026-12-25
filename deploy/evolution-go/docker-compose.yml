@@ -1,0 +1,44 @@
+# Self-hosted Evolution Go (WhatsApp) for ADN Supermarket.
+# Based on https://docs.evolutionfoundation.com.br/evolution-go/installation.md
+# Copy .env.example to .env in this folder and fill in real values before `docker compose up -d`.
+name: evolution-go
+
+services:
+  evolution-postgres:
+    image: postgres:15
+    restart: unless-stopped
+    environment:
+      POSTGRES_USER: ${EVO_POSTGRES_USER:-evogo}
+      POSTGRES_PASSWORD: ${EVO_POSTGRES_PASSWORD:?set EVO_POSTGRES_PASSWORD in deploy/evolution-go/.env}
+      POSTGRES_DB: evogo_auth
+    volumes:
+      - evolution_pg_data:/var/lib/postgresql/data
+      # Creates the second database (evogo_users) on first start
+      - ./init-db.sql:/docker-entrypoint-initdb.d/10-init-db.sql:ro
+    # Not published to the host on purpose: the app's own Postgres already uses localhost:5432.
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U ${EVO_POSTGRES_USER:-evogo} -d evogo_auth"]
+      interval: 5s
+      timeout: 5s
+      retries: 10
+
+  evolution-go:
+    image: evoapicloud/evolution-go:${EVOLUTION_GO_TAG:-latest}
+    restart: unless-stopped
+    depends_on:
+      evolution-postgres:
+        condition: service_healthy
+    ports:
+      - "${EVOLUTION_GO_PORT:-8080}:8080"
+    environment:
+      SERVER_PORT: 8080
+      CLIENT_NAME: ${EVO_CLIENT_NAME:-evolution}
+      GLOBAL_API_KEY: ${EVO_GLOBAL_API_KEY:?set EVO_GLOBAL_API_KEY in deploy/evolution-go/.env}
+      POSTGRES_AUTH_DB: postgresql://${EVO_POSTGRES_USER:-evogo}:${EVO_POSTGRES_PASSWORD}@evolution-postgres:5432/evogo_auth?sslmode=disable
+      POSTGRES_USERS_DB: postgresql://${EVO_POSTGRES_USER:-evogo}:${EVO_POSTGRES_PASSWORD}@evolution-postgres:5432/evogo_users?sslmode=disable
+      DATABASE_SAVE_MESSAGES: "false"
+      WADEBUG: INFO
+      LOGTYPE: console
+
+volumes:
+  evolution_pg_data:

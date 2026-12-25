@@ -37,14 +37,14 @@ export async function apiFetch<T>(
   path: string,
   options: RequestInit & { requireAuth?: boolean } = {},
 ): Promise<T> {
-  const { requireAuth = false, headers: customHeaders, body, ...rest } = options;
+  // requireAuth is kept for call-site readability; without a bearer token the server still
+  // authenticates via the HttpOnly session cookie, or answers 401 itself.
+  const { requireAuth: _requireAuth = false, headers: customHeaders, body, ...rest } = options;
   const headers = new Headers(customHeaders);
 
   const token = await getBearerToken();
   if (token) {
     headers.set('Authorization', `Bearer ${token}`);
-  } else if (requireAuth) {
-    throw new ApiError(401, 'UNAUTHORIZED', 'Please sign in to continue.');
   }
 
   if (typeof body === 'string' && !headers.has('Content-Type')) {

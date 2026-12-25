@@ -179,13 +179,53 @@ async function resolveBearerToken(token: string): Promise<{ user: AuthenticatedU
   return { user };
 }
 
-export async function optionalAuth(req: AuthRequest, _res: Response, next: NextFunction): Promise<void> {
-  const header = req.headers.authorization;
-  if (!header || !header.startsWith('Bearer ')) {
-    next();
-    return;
+// Email/password sessions are also kept in an HttpOnly cookie so they survive page reloads
+// without exposing the token to page scripts (it is never put in localStorage).
+export const SESSION_COOKIE = 'ym_session';
+
+export function setSessionCookie(res: Response, token: string, expiresAt: Date): void {
+  res.cookie(SESSION_COOKIE, token, {
+    httpOnly: true,
+    sameSite: 'strict',
+    secure: env.isProd || Boolean(process.env['VERCEL']),
+    path: '/api',
+    expires: expiresAt,
+  });
+}
+
+export function clearSessionCookie(res: Response): void {
+  res.clearCookie(SESSION_COOKIE, { httpOnly: true, sameSite: 'strict', secure: env.isProd || Boolean(process.env['VERCEL']), path: '/api' });
+}
+
+function readSessionCookie(req: Request): string | null {
+  const raw = req.headers.cookie;
+  if (!raw) return null;
+  for (const part of raw.split(';')) {
+    const idx = part.indexOf('=');
+    if (idx === -1) continue;
+    if (part.slice(0, idx).trim() === SESSION_COOKIE) {
+      try {
+        return decodeURIComponent(part.slice(idx + 1).trim()) || null;
+      } catch {
+        return null;
+      }
+    }
   }
-  const token = header.slice('Bearer '.length).trim();
+  return null;
+}
+
+// Bearer header wins (Firebase ID tokens, in-memory session tokens); otherwise fall back to the session cookie.
+function extractToken(req: Request): string | null {
+  const header = req.headers.authorization;
+  if (header && header.startsWith('Bearer ')) {
+    const token = header.slice('Bearer '.length).trim();
+    if (token) return token;
+  }
+  return readSessionCookie(req);
+}
+
+export async function optionalAuth(req: AuthRequest, _res: Response, next: NextFunction): Promise<void> {
+  const token = extractToken(req);
   if (!token) {
     next();
     return;
@@ -203,14 +243,9 @@ export async function optionalAuth(req: AuthRequest, _res: Response, next: NextF
 }
 
 export async function requireAuth(req: AuthRequest, res: Response, next: NextFunction): Promise<void> {
-  const header = req.headers.authorization;
-  if (!header || !header.startsWith('Bearer ')) {
-    res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Please sign in to continue.' } });
-    return;
-  }
-  const token = header.slice('Bearer '.length).trim();
+  const token = extractToken(req);
   if (!token) {
-    res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Missing authentication token.' } });
+    res.status(401).json({ error: { code: 'UNAUTHORIZED', message: 'Please sign in to continue.' } });
     return;
   }
   try {

@@ -74,6 +74,7 @@ export async function placeOrderTransactional(params: {
     .limit(1);
 
   if (existingOrder[0]) {
+    // Replayed request (same Idempotency-Key). Only hand back the gateway order while it is still payable.
     const [payment] = await db
       .select()
       .from(payments)
@@ -426,7 +427,12 @@ export async function placeOrderTransactional(params: {
         actorUserId: params.userId,
         note: 'Cancelled automatically because Razorpay order creation failed',
         bypassStateCheck: true,
+        silent: true,
       });
+      await db
+        .update(orders)
+        .set({ paymentStatus: PAYMENT_STATUS.FAILED, updatedAt: new Date() })
+        .where(eq(orders.id, createdResult.order.id));
       throw new DomainError(
         502,
         'PAYMENT_GATEWAY_ERROR',
@@ -467,6 +473,12 @@ export async function transitionOrderStatus(params: {
   note?: string;
   isCustomer?: boolean;
   bypassStateCheck?: boolean;
+  /** Skip customer/owner notifications (e.g. an unpaid online order that never really got placed). */
+  silent?: boolean;
+  /** Only transition when the order is currently in this status; otherwise no-op. */
+  onlyIfFromStatus?: OrderStatus;
+  /** Only transition when the order has not been paid; otherwise no-op (checked under row lock). */
+  onlyIfUnpaid?: boolean;
 }) {
   const result = await db.transaction(async (tx) => {
     const [order] = await tx
@@ -481,6 +493,12 @@ export async function transitionOrderStatus(params: {
 
     const fromStatus = order.orderStatus as OrderStatus;
     if (fromStatus === params.newStatus) {
+      return { order, changed: false };
+    }
+    if (params.onlyIfFromStatus && fromStatus !== params.onlyIfFromStatus) {
+      return { order, changed: false };
+    }
+    if (params.onlyIfUnpaid && order.paymentStatus === PAYMENT_STATUS.PAID) {
       return { order, changed: false };
     }
 
@@ -586,7 +604,7 @@ export async function transitionOrderStatus(params: {
     return { order: updated, changed: true };
   });
 
-  if (result.changed && result.order.orderStatus !== ORDER_STATUS.PENDING_PAYMENT) {
+  if (!params.silent && result.changed && result.order.orderStatus !== ORDER_STATUS.PENDING_PAYMENT) {
     const cust = result.order.customerSnapshot as { name: string; phone?: string | null };
     void enqueueOrderNotifications({
       orderId: result.order.id,

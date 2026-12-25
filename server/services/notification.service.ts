@@ -7,6 +7,45 @@ import { logger } from '../utils/logger.ts';
 import { formatINR } from '../../shared/pricing.ts';
 import { NOTIFICATION_EVENTS, ORDER_STATUS_LABELS, type OrderStatus } from '../../shared/constants.ts';
 
+/** Readable plain-text WhatsApp messages (parameter order matches the Meta template parameters). */
+export function buildNotificationText(eventType: string, params: string[], storeName: string): string {
+  const [a = '', b = '', c = ''] = params;
+  switch (eventType) {
+    case NOTIFICATION_EVENTS.ORDER_PLACED_OWNER:
+      // [orderNumber, customerName, total]
+      return [
+        `*New order received* 🛒`,
+        ``,
+        `Order: *${a}*`,
+        `Customer: ${b}`,
+        `Total: ${c}`,
+        ``,
+        `Open the ${storeName} admin panel to review and accept it.`,
+      ].join('\n');
+    case NOTIFICATION_EVENTS.ORDER_CONFIRMED_CUSTOMER:
+      // [customerName, orderNumber, total]
+      return [
+        `Hi ${a}, thank you for shopping with ${storeName}! ✅`,
+        ``,
+        `Your order *${b}* has been placed.`,
+        `Order total: ${c}`,
+        ``,
+        `We'll message you here as your order progresses.`,
+      ].join('\n');
+    case NOTIFICATION_EVENTS.ORDER_STATUS_UPDATED_CUSTOMER:
+      // [customerName, orderNumber, statusLabel]
+      return [
+        `Hi ${a}, an update on your ${storeName} order *${b}*:`,
+        ``,
+        `Status: *${c}*`,
+        ``,
+        `Thank you for shopping with us.`,
+      ].join('\n');
+    default:
+      return params.filter(Boolean).join(' | ') || eventType;
+  }
+}
+
 export async function enqueueOrderNotifications(params: {
   orderId: string;
   orderNumber: string;
@@ -27,6 +66,7 @@ export async function enqueueOrderNotifications(params: {
     dedupeKey: string;
     parameters: string[];
   }> = [];
+  const storeName = settings?.storeName || 'our store';
 
   if (params.eventKind === 'PLACED') {
     eventsToCreate.push({
@@ -71,7 +111,11 @@ export async function enqueueOrderNotifications(params: {
           eventType: item.eventType,
           recipientPhone: item.recipientPhone,
           templateName: item.templateName,
-          templatePayload: { bodyParameters: item.parameters },
+          templatePayload: {
+            bodyParameters: item.parameters,
+            // Plain-text body for providers without Meta templates (Evolution Go)
+            text: buildNotificationText(item.eventType, item.parameters, storeName),
+          },
           dedupeKey: item.dedupeKey,
           status: 'PENDING',
         })
@@ -97,13 +141,14 @@ export async function dispatchNotificationEvent(eventId: string) {
 
   if (!event || event.status === 'SENT') return;
 
-  const payload = event.templatePayload as { bodyParameters?: string[] };
+  const payload = event.templatePayload as { bodyParameters?: string[]; text?: string };
   const attemptNumber = event.attemptCount + 1;
 
   const result = await sendWhatsAppTemplate({
     toPhone: event.recipientPhone,
     templateName: event.templateName,
     bodyParameters: payload.bodyParameters ?? [],
+    text: payload.text ?? buildNotificationText(event.eventType, payload.bodyParameters ?? [], 'our store'),
   });
 
   await db.insert(notificationAttempts).values({

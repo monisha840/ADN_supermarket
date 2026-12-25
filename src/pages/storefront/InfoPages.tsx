@@ -12,7 +12,7 @@ import {
   Truck,
 } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
-import { formatINR } from '../../lib/format.ts';
+import { formatINR, realContact } from '../../lib/format.ts';
 import { Button, Field, inputClass } from '../../components/ui/Primitives.tsx';
 
 function PageShell({
@@ -119,20 +119,24 @@ export function ContactPage() {
               <div className="text-xs text-text-secondary">Main Market Road, Local Delivery Hub, India</div>
             </div>
           </div>
-          <div className="flex items-start gap-3">
-            <Phone className="mt-0.5 h-4 w-4 shrink-0 text-ink" />
-            <div>
-              <div className="font-semibold text-ink tabular-nums">{storeConfig?.supportPhone || '+91 98765 43210'}</div>
-              <div className="text-xs text-text-secondary">Order support &amp; delivery coordination</div>
+          {realContact(storeConfig?.supportPhone) && (
+            <div className="flex items-start gap-3">
+              <Phone className="mt-0.5 h-4 w-4 shrink-0 text-ink" />
+              <div>
+                <div className="font-semibold text-ink tabular-nums">{realContact(storeConfig?.supportPhone)}</div>
+                <div className="text-xs text-text-secondary">Order support &amp; delivery coordination</div>
+              </div>
             </div>
-          </div>
-          <div className="flex items-start gap-3">
-            <Mail className="mt-0.5 h-4 w-4 shrink-0 text-ink" />
-            <div>
-              <div className="font-semibold text-ink">{storeConfig?.supportEmail || 'support@yellomart.local'}</div>
-              <div className="text-xs text-text-secondary">Typical reply within one business day</div>
+          )}
+          {realContact(storeConfig?.supportEmail) && (
+            <div className="flex items-start gap-3">
+              <Mail className="mt-0.5 h-4 w-4 shrink-0 text-ink" />
+              <div>
+                <div className="font-semibold text-ink">{realContact(storeConfig?.supportEmail)}</div>
+                <div className="text-xs text-text-secondary">Typical reply within one business day</div>
+              </div>
             </div>
-          </div>
+          )}
           <div className="flex items-start gap-3">
             <Clock className="mt-0.5 h-4 w-4 shrink-0 text-ink" />
             <div>
