@@ -37,7 +37,7 @@ await build({
   bundle: true,
   platform: 'node',
   format: 'esm',
-  target: 'node22',
+  target: 'node24',
   packages: 'external',
   sourcemap: 'inline',
   logLevel: 'warning',
@@ -77,7 +77,8 @@ fs.writeFileSync(
   path.join(funcDir, '.vc-config.json'),
   JSON.stringify(
     {
-      runtime: 'nodejs22.x',
+      // Node 24: firebase-admin -> jwks-rsa 4 require()s the ESM-only jose 6, which Vercel's Node 22 rejects.
+      runtime: 'nodejs24.x',
       handler: 'index.mjs',
       launcherType: 'Nodejs',
       shouldAddHelpers: false,
