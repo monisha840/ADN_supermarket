@@ -83,6 +83,8 @@ fs.writeFileSync(
       shouldAddHelpers: false,
       supportsResponseStreaming: false,
       maxDuration: 30,
+      // Same region as the Neon database (Singapore, closest to India) so each query stays fast.
+      regions: [process.env.VERCEL_FUNCTION_REGION || "sin1"],
     },
     null,
     2,
