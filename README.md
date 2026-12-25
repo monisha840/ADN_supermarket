@@ -76,6 +76,7 @@ Then set the store's real support phone and email in **Admin → Settings**. The
 
 ## Payments and WhatsApp
 
+- How WhatsApp (self-hosted Evolution Go) and Razorpay are connected: see [docs/integrations-overview.md](docs/integrations-overview.md)
 - Razorpay test mode: see [docs/razorpay-test-mode.md](docs/razorpay-test-mode.md)
 - WhatsApp through a self-hosted Evolution Go server: see [deploy/evolution-go/README.md](deploy/evolution-go/README.md)
 
