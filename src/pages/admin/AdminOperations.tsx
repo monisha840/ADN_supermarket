@@ -1,5 +1,5 @@
 import React, { useEffect, useState } from 'react';
-import { Clock, Pencil, Plus, QrCode, RefreshCw, RotateCw, Send, Smartphone, Trash2 } from 'lucide-react';
+import { CheckCircle2, Clock, Pencil, Plus, QrCode, RefreshCw, RotateCw, Send, Smartphone, Trash2 } from 'lucide-react';
 import { apiFetch } from '../../lib/api.ts';
 import { formatDateTime, paiseToRupees } from '../../lib/format.ts';
 import { useApp } from '../../context/AppContext.tsx';
@@ -16,8 +16,16 @@ type EvolutionStatus = {
   instanceExists: boolean | null;
   connected: boolean;
   loggedIn: boolean;
+  phone: string | null;
+  profileName: string | null;
   error: string | null;
 };
+
+/** "919876543210" -> "+91 98765 43210"; other countries just get a leading +. */
+function formatLinkedPhone(digits: string): string {
+  if (digits.length === 12 && digits.startsWith('91')) return `+91 ${digits.slice(2, 7)} ${digits.slice(7)}`;
+  return `+${digits}`;
+}
 
 function EvolutionWhatsAppPanel() {
   const { showToast } = useApp();
@@ -174,8 +182,21 @@ function EvolutionWhatsAppPanel() {
           {qr ? (
             <img src={qr} alt="WhatsApp link QR code" className="h-[200px] w-[200px]" />
           ) : (
+            status?.loggedIn ? (
+              <div className="px-3 text-center">
+                <CheckCircle2 className="mx-auto h-12 w-12 text-success" aria-hidden="true" />
+                <p className="mt-3 text-sm font-semibold text-ink">WhatsApp connected</p>
+                {status.phone && (
+                  <p className="mt-1 font-mono text-sm text-ink">{formatLinkedPhone(status.phone)}</p>
+                )}
+                {status.profileName && (
+                  <p className="mt-0.5 text-xs text-text-secondary">{status.profileName}</p>
+                )}
+                <p className="mt-3 text-xs text-text-secondary">Order updates are sent from this number.</p>
+              </div>
+            ) : (
             <div className="px-3 text-center text-xs text-text-secondary">
-              {status?.loggedIn ? 'Phone linked. No QR needed.' : 'Click “Connect & show QR”, then scan with WhatsApp → Linked devices → Link a device.'}
+              {'Click “Connect & show QR”, then scan with WhatsApp → Linked devices → Link a device.'}
               {!status?.loggedIn && status?.connected && (
                 <div className="mt-3">
                   <Button size="sm" variant="outline" onClick={() => void fetchQr()} loading={busy === 'qr'}>
@@ -184,6 +205,7 @@ function EvolutionWhatsAppPanel() {
                 </div>
               )}
             </div>
+            )
           )}
         </div>
 

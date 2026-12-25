@@ -250,7 +250,18 @@ export interface EvolutionStatus {
   instanceExists: boolean | null;
   connected: boolean;
   loggedIn: boolean;
+  /** Linked WhatsApp number in E.164 digits (e.g. 919876543210), when logged in. */
+  phone: string | null;
+  /** WhatsApp profile name of the linked phone. */
+  profileName: string | null;
   error: string | null;
+}
+
+/** "919876543210:39@s.whatsapp.net" -> "919876543210" */
+function phoneFromJid(jid: unknown): string | null {
+  if (typeof jid !== 'string' || !jid) return null;
+  const digits = jid.split('@')[0]?.split(':')[0] ?? '';
+  return /^\d{8,15}$/.test(digits) ? digits : null;
 }
 
 export async function getEvolutionStatus(): Promise<EvolutionStatus> {
@@ -263,6 +274,8 @@ export async function getEvolutionStatus(): Promise<EvolutionStatus> {
     instanceExists: null,
     connected: false,
     loggedIn: false,
+    phone: null,
+    profileName: null,
     error: null,
   };
   if (!env.evolutionApiUrl) {
@@ -271,11 +284,20 @@ export async function getEvolutionStatus(): Promise<EvolutionStatus> {
   try {
     const token = await resolveInstanceToken();
     const { data } = await evolutionRequest<Record<string, unknown>>('/instance/status', token);
+    const loggedIn = Boolean(data?.['LoggedIn'] ?? data?.['loggedIn']);
+    let phone: string | null = null;
+    if (loggedIn && env.evolutionApiKey) {
+      // The instance record carries the linked device JID; a lookup failure must not hide the status.
+      phone = phoneFromJid((await findConfiguredInstance().catch(() => undefined))?.['jid']);
+    }
+    const name = data?.['Name'] ?? data?.['name'];
     return {
       ...base,
       instanceExists: true,
       connected: Boolean(data?.['Connected'] ?? data?.['connected']),
-      loggedIn: Boolean(data?.['LoggedIn'] ?? data?.['loggedIn']),
+      loggedIn,
+      phone,
+      profileName: loggedIn && typeof name === 'string' && name.trim() ? name.trim() : null,
     };
   } catch (err) {
     const e = err as EvolutionError;
