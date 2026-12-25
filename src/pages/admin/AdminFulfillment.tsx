@@ -29,7 +29,8 @@ interface QueueItem {
   customerNote: string | null;
   createdAt: string;
   ageMinutes: number;
-  slaState: 'ON_TIME' | 'AT_RISK' | 'BREACHED';
+  slaState: 'ON_TIME' | 'AT_RISK' | 'BREACHED' | 'SCHEDULED';
+  slotDate?: string | null;
   assignedDriverId: string | null;
   assignedDriver: { id: string; fullName: string; vehicleNumber: string } | null;
   items: Array<{
@@ -165,9 +166,12 @@ export function AdminFulfillmentPage() {
           data.queue.map((o) => {
             const next = NEXT_STEP[o.orderStatus];
             const pickedCount = o.items.filter((it) => pickedMap[it.id]).length;
-            const slaTone = o.slaState === 'BREACHED' ? 'danger' : o.slaState === 'AT_RISK' ? 'warning' : 'success';
+            const slaTone =
+              o.slaState === 'BREACHED' ? 'danger' : o.slaState === 'AT_RISK' ? 'warning' : o.slaState === 'SCHEDULED' ? 'neutral' : 'success';
             const slaLabel =
-              o.slaState === 'BREACHED'
+              o.slaState === 'SCHEDULED'
+                ? `Scheduled · ${o.slotDate ? new Date(`${o.slotDate}T00:00:00`).toLocaleDateString('en-IN', { day: 'numeric', month: 'short' }) : 'later'}`
+                : o.slaState === 'BREACHED'
                 ? `SLA Breached · ${o.ageMinutes}m`
                 : o.slaState === 'AT_RISK'
                   ? `At Risk · ${o.ageMinutes}m`

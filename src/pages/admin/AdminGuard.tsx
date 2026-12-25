@@ -6,7 +6,25 @@ import { apiFetch, setMemorySessionToken } from '../../lib/api.ts';
 import { Button, Field, inputClass } from '../../components/ui/Primitives.tsx';
 
 export function AdminGuard({ children }: { children: React.ReactNode }) {
-  const { user, authLoading, isAdmin, refreshUser, loginWithGoogle, showToast } = useApp();
+  const { user, authLoading, isAdmin, refreshUser, loginWithGoogle, loginAsDemoAdmin, showToast, storeConfig } = useApp();
+  const [demoBusy, setDemoBusy] = useState(false);
+  const openDemo = async () => {
+    setDemoBusy(true);
+    setError(null);
+    try {
+      await loginAsDemoAdmin();
+      showToast('Signed in to the admin demo');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Demo sign-in failed.');
+    } finally {
+      setDemoBusy(false);
+    }
+  };
+  const demoButton = storeConfig?.demoLoginEnabled && !user ? (
+    <Button className="w-full" size="lg" loading={demoBusy} onClick={() => void openDemo()}>
+      Sign in as Admin (demo)
+    </Button>
+  ) : null;
   const [setupStatus, setSetupStatus] = useState<{ hasAdmin: boolean; envAdminConfigured: boolean } | null>(null);
   const [fullName, setFullName] = useState('');
   const [email, setEmail] = useState('');
@@ -68,6 +86,12 @@ export function AdminGuard({ children }: { children: React.ReactNode }) {
             <div className="mt-4 rounded-xl bg-danger-soft px-3.5 py-2.5 text-xs text-danger">{error}</div>
           )}
 
+          {demoButton && (
+            <div className="mt-5 space-y-2">
+              {demoButton}
+              <p className="text-center text-[11px] text-text-secondary">Just looking around? Use the demo. The form below is for the real store owner.</p>
+            </div>
+          )}
           {user ? (
             <div className="mt-6 space-y-3">
               <div className="rounded-xl bg-bg-page p-3.5 text-sm">
@@ -117,7 +141,11 @@ export function AdminGuard({ children }: { children: React.ReactNode }) {
             ? `Your account (${user.email}) does not have admin permissions.`
             : 'Please sign in with your owner admin account to access the operations dashboard.'}
         </p>
+        {error && (
+          <div className="mt-4 rounded-xl bg-danger-soft px-3.5 py-2.5 text-xs text-danger">{error}</div>
+        )}
         <div className="mt-6 flex flex-col gap-2.5">
+          {demoButton}
           {!user && (
             <Link to="/login">
               <Button className="w-full">Sign In</Button>

@@ -119,6 +119,8 @@ interface AppContextValue {
   refreshWishlist: () => Promise<void>;
   refreshConfig: () => Promise<void>;
   loginWithEmail: (email: string, password: string) => Promise<UserProfile>;
+  /** Public demo: signs in as the shared demo admin (only when storeConfig.demoLoginEnabled). */
+  loginAsDemoAdmin: () => Promise<UserProfile>;
   registerWithEmail: (payload: {
     fullName: string;
     email: string;
@@ -274,6 +276,14 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
     },
     [mergeGuestCartIntoServer, refreshCart, refreshWishlist],
   );
+
+  const loginAsDemoAdmin = useCallback(async () => {
+    const res = await apiFetch<{ token: string; user: UserProfile }>('/api/v1/auth/demo-login', { method: 'POST' });
+    setMemorySessionToken(res.token);
+    setUser(res.user);
+    await Promise.all([refreshCart(), refreshWishlist()]);
+    return res.user;
+  }, [refreshCart, refreshWishlist]);
 
   const registerWithEmail = useCallback(
     async (payload: { fullName: string; email: string; phone?: string; password: string }) => {
@@ -479,6 +489,7 @@ export function AppProvider({ children }: { children: React.ReactNode }) {
         refreshWishlist,
         refreshConfig,
         loginWithEmail,
+        loginAsDemoAdmin,
         registerWithEmail,
         loginWithGoogle,
         logout,

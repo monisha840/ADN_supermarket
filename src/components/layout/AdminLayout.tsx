@@ -1,5 +1,6 @@
 import React, { useState } from 'react';
 import { Link, NavLink, useNavigate } from 'react-router-dom';
+import { isDemoAccount } from '../../lib/demo.ts';
 import {
   BarChart3,
   Bell,
@@ -80,7 +81,7 @@ export function AdminLayout({
         </button>
       </div>
 
-      <nav className="flex-1 space-y-1 overflow-y-auto px-3 py-4">
+      <nav className="no-scrollbar flex-1 space-y-1 overflow-y-auto px-3 py-4">
         {ADMIN_LINKS.map((item) => {
           const Icon = item.icon;
           return (
@@ -165,7 +166,14 @@ export function AdminLayout({
           {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
         </header>
 
-        <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:p-8">{children}</main>
+        <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:p-8">
+          {isDemoAccount(user) && (
+            <div className="mb-4 rounded-xl border border-brand/60 bg-brand-soft px-4 py-2.5 text-xs text-ink">
+              <strong>Demo mode.</strong> You are viewing sample data. Orders, stock, products and suppliers can be changed; WhatsApp, store settings, uploads, refunds and deletions are disabled.
+            </div>
+          )}
+          {children}
+        </main>
       </div>
     </div>
   );

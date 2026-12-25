@@ -60,11 +60,14 @@ import {
 } from '../services/report.service.ts';
 import { logger } from '../utils/logger.ts';
 import { adminOpsRouter } from './admin-ops.ts';
+import { demoAdminGuard } from '../config/demo.ts';
 
 export const adminRouter = Router();
 
 // Protect every admin route
 adminRouter.use(requireAuth, requireRole([ROLE_CODES.OWNER_ADMIN, ROLE_CODES.STAFF_MANAGER]));
+// Public demo account: block actions that could touch the owner's WhatsApp, settings or storage.
+adminRouter.use(demoAdminGuard);
 adminRouter.use(adminOpsRouter);
 
 const uploadsRoot = path.resolve(process.cwd(), 'uploads');
@@ -1502,7 +1505,7 @@ adminRouter.get('/drivers', async (_req, res) => {
         completedDeliveries: deliveryDrivers.completedDeliveries,
         ratingTenths: deliveryDrivers.ratingTenths,
         joinedAt: deliveryDrivers.joinedAt,
-        activeOrderCount: sql<number>`(SELECT count(*)::int FROM orders o WHERE o.assigned_driver_id = ${deliveryDrivers.id} AND o.order_status NOT IN ('DELIVERED', 'CANCELLED'))`,
+        activeOrderCount: sql<number>`(SELECT count(*)::int FROM orders o WHERE o.assigned_driver_id = "delivery_drivers"."id" AND o.order_status NOT IN ('DELIVERED', 'CANCELLED'))`,
       })
       .from(deliveryDrivers)
       .orderBy(desc(deliveryDrivers.isActive), asc(deliveryDrivers.fullName));

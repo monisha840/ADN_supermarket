@@ -1,10 +1,7 @@
 import 'dotenv/config';
-import { eq, sql } from 'drizzle-orm';
+import { asc, eq, sql } from 'drizzle-orm';
 import { db } from './index.ts';
 import {
-  adminActivityLogs,
-  cartItems,
-  carts,
   categories,
   productBatches,
   products,
@@ -12,10 +9,22 @@ import {
   promoBanners,
   purchaseOrders,
   suppliers,
-  users,
 } from './schema.ts';
 
-function daysFromNow(days: number, hours = 12): Date {
+/**
+ * Dark-store operations demo data: variant ops fields (bins, GST slabs, cost prices),
+ * suppliers, product batches (FEFO / expiry) and purchase orders in every status.
+ *
+ * Idempotent: rows are keyed by stable natural keys (supplier name, batch code, PO number).
+ * Date-relative rows (expiry dates, PO dates) are refreshed on every run so "near expiry" and
+ * "expected tomorrow" stay true, but only while the row is still in the status this seed gave it
+ * (if an admin received a PO or cleared a batch in the UI, that row is left alone).
+ *
+ * Stock is NOT changed here; seed-demo.ts owns stock and the inventory ledger.
+ */
+
+
+function daysFromNow(days: number, hours = 6): Date {
   const d = new Date();
   d.setUTCDate(d.getUTCDate() + days);
   d.setUTCHours(hours, 0, 0, 0);
@@ -48,10 +57,108 @@ const AISLE_BY_CATEGORY: Record<string, string> = {
   'Cleaning Products': 'H1',
 };
 
-async function seedOps() {
-  console.log('Seeding dark-store ops, batches, suppliers, POs, banners & GST slabs...');
+const PERISHABLE = new Set(['Vegetables', 'Fruits', 'Dairy']);
 
-  // 1. Assign realistic bin locations, GST slabs, and cost prices to product variants
+// Supplier phones use the reserved fake range 90000 03xxx.
+const SUPPLIER_SPECS = [
+  { name: 'Kaveri Fresh Farms LLP', contactName: 'Ramesh Natarajan', phone: '9000003001', email: 'orders@kaverifarms.example', gstin: '33AABCK4412M1Z5', categoriesSupplied: 'Vegetables, Fruits', leadTimeDays: 1, ratingTenths: 49, isActive: true },
+  { name: 'Deccan Dairy Cooperative', contactName: 'Lakshmi Devi', phone: '9000003002', email: 'dispatch@deccandairy.example', gstin: '29AABCD2288P1Z2', categoriesSupplied: 'Dairy', leadTimeDays: 1, ratingTenths: 48, isActive: true },
+  { name: 'Malabar Spice Traders', contactName: 'Joseph Matthew', phone: '9000003003', email: 'b2b@malabarspices.example', gstin: '32AABCM9901K1Z8', categoriesSupplied: 'Masala & Spices, Rice & Grains', leadTimeDays: 3, ratingTenths: 47, isActive: true },
+  { name: 'Metro FMCG Distributors', contactName: 'Sandeep Gupta', phone: '9000003004', email: 'accounts@metrofmcg.example', gstin: '33AABCM5510R1Z1', categoriesSupplied: 'Snacks & Beverages, Groceries', leadTimeDays: 2, ratingTenths: 45, isActive: true },
+  { name: 'CleanHome Essentials Pvt Ltd', contactName: 'Neha Kulkarni', phone: '9000003005', email: 'supply@cleanhome.example', gstin: '29AABCC1120E1Z9', categoriesSupplied: 'Home Essentials, Cleaning Products', leadTimeDays: 4, ratingTenths: 46, isActive: true },
+  { name: 'Sri Lakshmi Personal Care Agencies', contactName: 'Venkatesh Rao', phone: '9000003006', email: 'sales@srilakshmiagencies.example', gstin: '33AABCS7781L1Z4', categoriesSupplied: 'Personal Care', leadTimeDays: 3, ratingTenths: 44, isActive: true },
+  { name: 'Nilgiri Organics', contactName: 'Anitha Joseph', phone: '9000003007', email: 'hello@nilgiriorganics.example', gstin: '33AABCN3301Q1Z6', categoriesSupplied: 'Fruits, Groceries', leadTimeDays: 5, ratingTenths: 39, isActive: false },
+];
+
+// Which supplier (index into SUPPLIER_SPECS) supplies which category.
+const SUPPLIER_BY_CATEGORY: Record<string, number> = {
+  Vegetables: 0,
+  Fruits: 0,
+  Dairy: 1,
+  'Masala & Spices': 2,
+  'Rice & Grains': 2,
+  'Snacks & Beverages': 3,
+  Groceries: 3,
+  'Home Essentials': 4,
+  'Cleaning Products': 4,
+  'Personal Care': 5,
+};
+
+// Batch specs: expiry offset in days from today. Short offsets go to perishable variants.
+// status/clearance follow the same rules the Batches page uses.
+const BATCH_SPECS: Array<{ offset: number; status: 'ACTIVE' | 'NEAR_EXPIRY' | 'EXPIRED' | 'CLEARED'; clearance: number; qty: number }> = [
+  { offset: -2, status: 'EXPIRED', clearance: 0, qty: 30 },
+  { offset: -4, status: 'EXPIRED', clearance: 0, qty: 24 },
+  { offset: -1, status: 'EXPIRED', clearance: 0, qty: 40 },
+  { offset: -9, status: 'CLEARED', clearance: 40, qty: 36 },
+  { offset: -15, status: 'CLEARED', clearance: 30, qty: 30 },
+  { offset: 0, status: 'NEAR_EXPIRY', clearance: 30, qty: 40 },
+  { offset: 1, status: 'NEAR_EXPIRY', clearance: 25, qty: 30 },
+  { offset: 1, status: 'NEAR_EXPIRY', clearance: 25, qty: 24 },
+  { offset: 2, status: 'NEAR_EXPIRY', clearance: 20, qty: 36 },
+  { offset: 2, status: 'NEAR_EXPIRY', clearance: 15, qty: 30 },
+  { offset: 3, status: 'NEAR_EXPIRY', clearance: 10, qty: 48 },
+  { offset: 4, status: 'ACTIVE', clearance: 0, qty: 40 },
+  { offset: 5, status: 'ACTIVE', clearance: 0, qty: 30 },
+  { offset: 6, status: 'ACTIVE', clearance: 0, qty: 36 },
+  { offset: 7, status: 'ACTIVE', clearance: 0, qty: 50 },
+  { offset: 9, status: 'ACTIVE', clearance: 0, qty: 40 },
+  { offset: 12, status: 'ACTIVE', clearance: 0, qty: 60 },
+  { offset: 14, status: 'ACTIVE', clearance: 0, qty: 48 },
+  { offset: 30, status: 'ACTIVE', clearance: 0, qty: 60 },
+  { offset: 45, status: 'ACTIVE', clearance: 0, qty: 50 },
+  { offset: 60, status: 'ACTIVE', clearance: 0, qty: 72 },
+  { offset: 90, status: 'ACTIVE', clearance: 0, qty: 60 },
+  { offset: 120, status: 'ACTIVE', clearance: 0, qty: 80 },
+  { offset: 150, status: 'ACTIVE', clearance: 0, qty: 48 },
+  { offset: 180, status: 'ACTIVE', clearance: 0, qty: 100 },
+  { offset: 240, status: 'ACTIVE', clearance: 0, qty: 60 },
+  { offset: 300, status: 'ACTIVE', clearance: 0, qty: 72 },
+  { offset: 365, status: 'ACTIVE', clearance: 0, qty: 90 },
+  { offset: 420, status: 'ACTIVE', clearance: 0, qty: 60 },
+  { offset: 540, status: 'ACTIVE', clearance: 0, qty: 120 },
+];
+
+// Purchase orders in every status (DRAFT | ORDERED | RECEIVED | CANCELLED).
+// createdDays/expectedDays/receivedDays are offsets from today.
+const DEMO_PO_SPECS: Array<{
+  poNumber: string;
+  supplierIdx: number;
+  status: 'DRAFT' | 'ORDERED' | 'RECEIVED' | 'CANCELLED';
+  createdDays: number;
+  expectedDays: number;
+  receivedDays: number | null;
+  qty: number;
+  notes: string;
+}> = [
+  { poNumber: 'PO-2026-041', supplierIdx: 0, status: 'RECEIVED', createdDays: -58, expectedDays: -57, receivedDays: -57, qty: 40, notes: 'Weekly farm produce replenishment' },
+  { poNumber: 'PO-2026-042', supplierIdx: 2, status: 'RECEIVED', createdDays: -46, expectedDays: -43, receivedDays: -43, qty: 30, notes: 'Whole spice bags verified on arrival' },
+  { poNumber: 'PO-2026-043', supplierIdx: 1, status: 'RECEIVED', createdDays: -33, expectedDays: -32, receivedDays: -32, qty: 48, notes: 'Chilled van delivery before 6 AM' },
+  { poNumber: 'PO-2026-044', supplierIdx: 4, status: 'CANCELLED', createdDays: -28, expectedDays: -24, receivedDays: null, qty: 24, notes: 'Cancelled: supplier revised price list above agreed rate' },
+  { poNumber: 'PO-2026-045', supplierIdx: 3, status: 'RECEIVED', createdDays: -21, expectedDays: -19, receivedDays: -19, qty: 36, notes: 'Festive snacks & beverages stock-up' },
+  { poNumber: 'PO-2026-046', supplierIdx: 5, status: 'RECEIVED', createdDays: -12, expectedDays: -9, receivedDays: -9, qty: 24, notes: 'Personal care monthly order' },
+  { poNumber: 'PO-2026-047', supplierIdx: 4, status: 'RECEIVED', createdDays: -6, expectedDays: -2, receivedDays: -2, qty: 30, notes: 'Cleaning products restock' },
+  { poNumber: 'PO-2026-048', supplierIdx: 2, status: 'ORDERED', createdDays: -5, expectedDays: -1, receivedDays: null, qty: 30, notes: 'Rice & dal restock — delivery overdue, follow up with supplier' },
+  { poNumber: 'PO-2026-049', supplierIdx: 0, status: 'ORDERED', createdDays: -1, expectedDays: 1, receivedDays: null, qty: 50, notes: 'Morning farm produce replenishment' },
+  { poNumber: 'PO-2026-050', supplierIdx: 1, status: 'ORDERED', createdDays: -1, expectedDays: 1, receivedDays: null, qty: 60, notes: 'Milk, curd & paneer for weekend demand' },
+  { poNumber: 'PO-2026-051', supplierIdx: 3, status: 'DRAFT', createdDays: 0, expectedDays: 3, receivedDays: null, qty: 36, notes: 'New Year party packs — draft, awaiting owner approval' },
+  { poNumber: 'PO-2026-052', supplierIdx: 5, status: 'DRAFT', createdDays: 0, expectedDays: 4, receivedDays: null, qty: 20, notes: 'Winter skincare range trial order' },
+];
+
+async function seedOps() {
+  console.log('Seeding dark-store ops: bins, GST slabs, suppliers, batches, POs, banners...');
+
+  const ownerRow = await db.execute(sql`
+    SELECT u.id FROM users u
+    INNER JOIN user_roles ur ON ur.user_id = u.id
+    INNER JOIN roles r ON r.id = ur.role_id
+    WHERE r.code = 'OWNER_ADMIN'
+    ORDER BY u.created_at ASC
+    LIMIT 1
+  `);
+  const ownerId = (ownerRow.rows[0] as { id?: string } | undefined)?.id ?? null;
+
+  // 1. Bin locations, GST slabs and cost prices on every variant (deterministic, idempotent)
   const variantRows = await db
     .select({
       id: productVariants.id,
@@ -60,118 +167,144 @@ async function seedOps() {
       variantLabel: productVariants.label,
       sellingPricePaise: productVariants.sellingPricePaise,
       stockQty: productVariants.stockQty,
+      isActive: productVariants.isActive,
       categoryName: categories.name,
     })
     .from(productVariants)
     .innerJoin(products, eq(productVariants.productId, products.id))
-    .innerJoin(categories, eq(products.categoryId, categories.id));
+    .innerJoin(categories, eq(products.categoryId, categories.id))
+    .orderBy(asc(productVariants.sku));
+
+  if (variantRows.length < 20) {
+    throw new Error('Catalogue has too few variants. Run src/db/seed.ts first.');
+  }
 
   for (let i = 0; i < variantRows.length; i++) {
     const v = variantRows[i];
     const aisle = AISLE_BY_CATEGORY[v.categoryName] ?? 'Z1';
     const rack = String(1 + (i % 6)).padStart(2, '0');
     const shelf = String(1 + (i % 4));
-    const binLocation = `${aisle}-${rack}-S${shelf}`;
-    const gstRatePercent = GST_BY_CATEGORY[v.categoryName] ?? 5;
-    const costPricePaise = Math.round(v.sellingPricePaise * 0.72);
     await db
       .update(productVariants)
-      .set({ binLocation, gstRatePercent, costPricePaise })
+      .set({
+        binLocation: `${aisle}-${rack}-S${shelf}`,
+        gstRatePercent: GST_BY_CATEGORY[v.categoryName] ?? 5,
+        costPricePaise: Math.round(v.sellingPricePaise * 0.72),
+      })
       .where(eq(productVariants.id, v.id));
   }
 
-  // 2. Seed 5 Suppliers
-  const supplierSpecs = [
-    { name: 'Kaveri Fresh Farms LLP', contactName: 'Ramesh Natarajan', phone: '+91 98400 71001', email: 'orders@kaverifarms.example', gstin: '33AABCK4412M1Z5', categoriesSupplied: 'Vegetables, Fruits', leadTimeDays: 1, ratingTenths: 49 },
-    { name: 'Deccan Dairy Cooperative', contactName: 'Lakshmi Devi', phone: '+91 98400 71002', email: 'dispatch@deccandairy.example', gstin: '29AABCD2288P1Z2', categoriesSupplied: 'Dairy', leadTimeDays: 1, ratingTenths: 48 },
-    { name: 'Malabar Spice Traders', contactName: 'Joseph Matthew', phone: '+91 98400 71003', email: 'b2b@malabarspices.example', gstin: '32AABCM9901K1Z8', categoriesSupplied: 'Masala & Spices, Rice & Grains', leadTimeDays: 3, ratingTenths: 47 },
-    { name: 'Metro FMCG Distributors', contactName: 'Sandeep Gupta', phone: '+91 98400 71004', email: 'accounts@metrofmcg.example', gstin: '33AABCM5510R1Z1', categoriesSupplied: 'Snacks & Beverages, Personal Care', leadTimeDays: 2, ratingTenths: 45 },
-    { name: 'CleanHome Essentials Pvt Ltd', contactName: 'Neha Kulkarni', phone: '+91 98400 71005', email: 'supply@cleanhome.example', gstin: '29AABCC1120E1Z9', categoriesSupplied: 'Home Essentials, Cleaning Products', leadTimeDays: 4, ratingTenths: 46 },
-  ];
-
+  // 2. Suppliers (upsert by name; also normalises phones of rows created by older seeds)
   const supplierIds: string[] = [];
-  for (const s of supplierSpecs) {
+  for (const s of SUPPLIER_SPECS) {
     const [existing] = await db.select({ id: suppliers.id }).from(suppliers).where(eq(suppliers.name, s.name)).limit(1);
     if (existing) {
+      await db.update(suppliers).set({ ...s, updatedAt: new Date() }).where(eq(suppliers.id, existing.id));
       supplierIds.push(existing.id);
     } else {
-      const [inserted] = await db.insert(suppliers).values(s).returning({ id: suppliers.id });
+      const [inserted] = await db
+        .insert(suppliers)
+        .values({ ...s, createdAt: daysFromNow(-150) })
+        .returning({ id: suppliers.id });
       supplierIds.push(inserted.id);
     }
   }
 
-  // 3. Seed 12 Product Batches (FEFO expiry tracking)
-  const [{ batchCount }] = await db.select({ batchCount: sql<number>`count(*)::int` }).from(productBatches);
-  if (batchCount === 0 && variantRows.length >= 12) {
-    const expiryOffsets = [-1, 1, 2, 4, 6, 9, 14, 21, 30, 45, 75, 120];
-    for (let i = 0; i < expiryOffsets.length; i++) {
-      const v = variantRows[(i * 5) % variantRows.length];
-      const offset = expiryOffsets[i];
-      const status = offset < 0 ? 'EXPIRED' : offset <= 3 ? 'NEAR_EXPIRY' : 'ACTIVE';
-      const clearanceDiscountPercent = offset > 0 && offset <= 2 ? 25 : offset > 2 && offset <= 5 ? 10 : 0;
-      await db.insert(productBatches).values({
-        variantId: v.id,
-        supplierId: supplierIds[i % supplierIds.length],
-        batchCode: `YM-B26-${String(101 + i)}`,
-        qtyReceived: 40 + (i % 4) * 10,
-        qtyRemaining: Math.max(4, Math.min(36, v.stockQty || 12)),
-        costPerUnitPaise: Math.round(v.sellingPricePaise * 0.7),
-        manufacturedAt: daysFromNow(offset - 30),
-        expiryDate: daysFromNow(offset),
-        clearanceDiscountPercent,
-        status,
-      });
+  // 3. Product batches (FEFO). Each batch gets its own variant.
+  const active = variantRows.filter((v) => v.isActive);
+  const perishable = active.filter((v) => PERISHABLE.has(v.categoryName));
+  const shelfStable = active.filter((v) => !PERISHABLE.has(v.categoryName));
+  let pi = 0;
+  let si = 0;
+  for (let i = 0; i < BATCH_SPECS.length; i++) {
+    const spec = BATCH_SPECS[i];
+    const pool = spec.offset <= 14 ? perishable : shelfStable;
+    const idx = spec.offset <= 14 ? pi++ : si++;
+    // Stride through the pool so batches spread across products
+    const v = pool[(idx * 3) % pool.length];
+    const batchCode = `YM-B26-${String(101 + i)}`;
+    const supplierId = supplierIds[SUPPLIER_BY_CATEGORY[v.categoryName] ?? 3];
+    const shelfLifeDays = spec.offset <= 14 ? 10 : 365;
+    const qtyRemaining =
+      spec.status === 'CLEARED'
+        ? 0
+        : spec.status === 'EXPIRED'
+          ? Math.min(6, v.stockQty)
+          : Math.max(0, Math.min(Math.round(spec.qty * 0.6), v.stockQty));
+    const values = {
+      variantId: v.id,
+      supplierId,
+      batchCode,
+      qtyReceived: spec.qty,
+      qtyRemaining,
+      costPerUnitPaise: Math.round(v.sellingPricePaise * 0.7),
+      manufacturedAt: daysFromNow(spec.offset - shelfLifeDays),
+      expiryDate: daysFromNow(spec.offset, 18),
+      clearanceDiscountPercent: spec.clearance,
+      status: spec.status,
+    };
+    const [existing] = await db
+      .select({ id: productBatches.id, status: productBatches.status })
+      .from(productBatches)
+      .where(eq(productBatches.batchCode, batchCode))
+      .limit(1);
+    if (!existing) {
+      await db.insert(productBatches).values({ ...values, createdAt: daysFromNow(Math.min(-1, spec.offset - shelfLifeDays + 1)) });
+    } else if (existing.status === spec.status) {
+      await db.update(productBatches).set({ ...values, updatedAt: new Date() }).where(eq(productBatches.id, existing.id));
     }
   }
 
-  // 4. Seed 4 Purchase Orders
-  const ownerRow = await db.execute(sql`
-    SELECT u.id FROM users u
-    INNER JOIN user_roles ur ON ur.user_id = u.id
-    INNER JOIN roles r ON r.id = ur.role_id
-    WHERE r.code = 'OWNER_ADMIN'
-    LIMIT 1
-  `);
-  const ownerId = (ownerRow.rows[0] as { id?: string } | undefined)?.id ?? null;
-
-  const poSpecs = [
-    { poNumber: 'PO-2026-041', supplierIdx: 0, status: 'ORDERED', expectedDays: 1, notes: 'Morning farm produce replenishment' },
-    { poNumber: 'PO-2026-042', supplierIdx: 1, status: 'ORDERED', expectedDays: 1, notes: 'Chilled van delivery before 6 AM' },
-    { poNumber: 'PO-2026-043', supplierIdx: 2, status: 'RECEIVED', expectedDays: -3, notes: 'Whole spice bags verified on arrival' },
-    { poNumber: 'PO-2026-044', supplierIdx: 3, status: 'DRAFT', expectedDays: 3, notes: 'Weekend snacks & beverages restock draft' },
-  ];
-
-  for (let i = 0; i < poSpecs.length; i++) {
-    const spec = poSpecs[i];
-    const [existing] = await db.select({ id: purchaseOrders.id }).from(purchaseOrders).where(eq(purchaseOrders.poNumber, spec.poNumber)).limit(1);
-    if (existing) continue;
-
-    const picked = [variantRows[(i * 4 + 1) % variantRows.length], variantRows[(i * 4 + 3) % variantRows.length]];
-    const itemsJson = picked.map((v) => ({
-      variantId: v.id,
-      sku: v.sku,
-      productName: v.productName,
-      variantLabel: v.variantLabel,
-      qtyOrdered: 25,
-      qtyReceived: spec.status === 'RECEIVED' ? 25 : 0,
-      unitCostPaise: Math.round(v.sellingPricePaise * 0.72),
-    }));
+  // 4. Purchase orders in every status
+  for (let i = 0; i < DEMO_PO_SPECS.length; i++) {
+    const spec = DEMO_PO_SPECS[i];
+    const supplierCategories = Object.entries(SUPPLIER_BY_CATEGORY)
+      .filter(([, idx]) => idx === spec.supplierIdx)
+      .map(([cat]) => cat);
+    const pool = active.filter((v) => supplierCategories.includes(v.categoryName));
+    const picked = [0, 1, 2]
+      .map((k) => pool[(i * 5 + k * 7) % pool.length])
+      .filter((v, k, arr) => v && arr.findIndex((x) => x.id === v.id) === k);
+    const itemsJson = picked.map((v, k) => {
+      const qtyOrdered = spec.qty - k * 6;
+      return {
+        variantId: v.id,
+        sku: v.sku,
+        productName: v.productName,
+        variantLabel: v.variantLabel,
+        qtyOrdered,
+        qtyReceived: spec.status === 'RECEIVED' ? qtyOrdered : 0,
+        unitCostPaise: Math.round(v.sellingPricePaise * 0.72),
+      };
+    });
     const totalPaise = itemsJson.reduce((acc, it) => acc + it.qtyOrdered * it.unitCostPaise, 0);
-
-    await db.insert(purchaseOrders).values({
+    const createdAt = daysFromNow(spec.createdDays, 5);
+    const values = {
       poNumber: spec.poNumber,
       supplierId: supplierIds[spec.supplierIdx],
       status: spec.status,
-      expectedDate: daysFromNow(spec.expectedDays),
-      receivedAt: spec.status === 'RECEIVED' ? daysFromNow(-2) : null,
+      expectedDate: daysFromNow(spec.expectedDays, 1),
+      receivedAt: spec.receivedDays !== null ? daysFromNow(spec.receivedDays, 1) : null,
       totalPaise,
       notes: spec.notes,
       itemsJson,
       createdByUserId: ownerId,
-    });
+      createdAt,
+      updatedAt: spec.receivedDays !== null ? daysFromNow(spec.receivedDays, 1) : createdAt,
+    };
+    const [existing] = await db
+      .select({ id: purchaseOrders.id, status: purchaseOrders.status })
+      .from(purchaseOrders)
+      .where(eq(purchaseOrders.poNumber, spec.poNumber))
+      .limit(1);
+    if (!existing) {
+      await db.insert(purchaseOrders).values(values);
+    } else if (existing.status === spec.status) {
+      await db.update(purchaseOrders).set(values).where(eq(purchaseOrders.id, existing.id));
+    }
   }
 
-  // 5. Seed 4 Homepage Promo Banners
+  // 5. Homepage promo banners (only when none exist, so admin edits are preserved)
   const [{ bannerCount }] = await db.select({ bannerCount: sql<number>`count(*)::int` }).from(promoBanners);
   if (bannerCount === 0) {
     await db.insert(promoBanners).values([
@@ -181,7 +314,7 @@ async function seedOps() {
         subtitle: 'Hand-picked vegetables, seasonal fruits, and chilled dairy delivered in your chosen slot.',
         ctaLabel: 'Shop Fresh Deals',
         ctaHref: '/catalog?category=vegetables',
-        couponCode: 'FRESH100',
+        couponCode: 'FRESH10',
         theme: 'amber',
         sortOrder: 1,
         isActive: true,
@@ -193,7 +326,7 @@ async function seedOps() {
         subtitle: 'Save extra on baking staples, dry fruits, masala blends, and beverage party packs.',
         ctaLabel: 'Explore Offers',
         ctaHref: '/catalog?category=snacks-beverages',
-        couponCode: 'SAVE10',
+        couponCode: 'WEEKEND15',
         theme: 'crimson',
         sortOrder: 2,
         isActive: true,
@@ -224,46 +357,6 @@ async function seedOps() {
         endsAt: null,
       },
     ]);
-  }
-
-  // 6. Seed 3 realistic abandoned carts (older than 3 hours)
-  const demoCustomers = await db
-    .select({ id: users.id, email: users.email })
-    .from(users)
-    .where(sql`${users.email} LIKE '%@demo.yellomart.local'`)
-    .limit(3);
-
-  for (let i = 0; i < demoCustomers.length; i++) {
-    const cust = demoCustomers[i];
-    const [existingCart] = await db.select({ id: carts.id }).from(carts).where(eq(carts.userId, cust.id)).limit(1);
-    let cartId = existingCart?.id;
-    const staleDate = new Date(Date.now() - (4 + i * 5) * 60 * 60 * 1000);
-    if (!cartId) {
-      const [inserted] = await db
-        .insert(carts)
-        .values({ userId: cust.id, couponCode: i === 0 ? 'WELCOME50' : null, updatedAt: staleDate })
-        .returning({ id: carts.id });
-      cartId = inserted.id;
-    } else {
-      await db.update(carts).set({ updatedAt: staleDate }).where(eq(carts.id, cartId));
-    }
-
-    const [{ ic }] = await db.select({ ic: sql<number>`count(*)::int` }).from(cartItems).where(eq(cartItems.cartId, cartId));
-    if (ic === 0) {
-      const chosen = [variantRows[(i * 3 + 2) % variantRows.length], variantRows[(i * 3 + 4) % variantRows.length]];
-      for (const v of chosen) {
-        await db.insert(cartItems).values({ cartId, variantId: v.id, quantity: 1 + (i % 2) }).onConflictDoNothing();
-      }
-    }
-  }
-
-  if (ownerId) {
-    await db.insert(adminActivityLogs).values({
-      actorUserId: ownerId,
-      action: 'OPS_MODULES_INITIALIZED',
-      entityType: 'system',
-      afterJson: { suppliers: 5, batches: 12, purchaseOrders: 4, banners: 4 },
-    });
   }
 
   const finalCounts = await Promise.all([

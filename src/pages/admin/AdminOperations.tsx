@@ -6,6 +6,7 @@ import { useApp } from '../../context/AppContext.tsx';
 import { AdminLayout } from '../../components/layout/AdminLayout.tsx';
 import { Button, Field, inputClass, StatusText } from '../../components/ui/Primitives.tsx';
 import type { DeliverySlot } from '../../types.ts';
+import { isDemoAccount } from '../../lib/demo.ts';
 
 type EvolutionStatus = {
   mode: string;
@@ -242,7 +243,7 @@ function EvolutionWhatsAppPanel() {
 }
 
 export function AdminNotificationsPage() {
-  const { showToast } = useApp();
+  const { showToast, user } = useApp();
   const [data, setData] = useState<{
     mode: string;
     liveConfigured: boolean;
@@ -275,7 +276,21 @@ export function AdminNotificationsPage() {
 
   return (
     <AdminLayout title="WhatsApp Notification Log">
-      <EvolutionWhatsAppPanel />
+      {isDemoAccount(user) ? (
+        <div className="mb-5 rounded-2xl border border-border bg-bg-surface p-5">
+          <h2 className="flex items-center gap-2 text-sm font-semibold text-ink">
+            <Smartphone className="h-4 w-4" />
+            WhatsApp connection (Evolution Go)
+          </h2>
+          <p className="mt-2 text-xs leading-relaxed text-text-secondary">
+            The store owner links the shop's WhatsApp number here by scanning a QR code; order confirmations and status
+            updates are then sent from that number through a self-hosted Evolution Go server. Connecting, unlinking and test
+            messages are hidden in the demo. Messages to sample customers are logged below as <strong>MOCK — NOT SENT</strong>.
+          </p>
+        </div>
+      ) : (
+        <EvolutionWhatsAppPanel />
+      )}
 
       {data && !data.liveConfigured && (
         <div className="mb-5 rounded-xl border border-warning/30 bg-warning-soft px-4 py-3 text-xs text-ink">

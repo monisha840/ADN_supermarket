@@ -4,6 +4,7 @@ import { notificationAttempts, notificationEvents, storeSettings } from '../../s
 import { env } from '../config/env.ts';
 import { getActiveWhatsAppMode, sendWhatsAppTemplate } from '../integrations/whatsapp.ts';
 import { logger } from '../utils/logger.ts';
+import { isDemoPhone } from '../config/demo.ts';
 import { formatINR } from '../../shared/pricing.ts';
 import { NOTIFICATION_EVENTS, ORDER_STATUS_LABELS, type OrderStatus } from '../../shared/constants.ts';
 
@@ -143,6 +144,23 @@ export async function dispatchNotificationEvent(eventId: string) {
 
   const payload = event.templatePayload as { bodyParameters?: string[]; text?: string };
   const attemptNumber = event.attemptCount + 1;
+
+  // Mock customers (fake 90000xxxxx numbers) must never be messaged from the store's real WhatsApp.
+  if (isDemoPhone(event.recipientPhone)) {
+    const note = 'Demo number: logged only, not sent.';
+    await db.insert(notificationAttempts).values({
+      notificationEventId: event.id,
+      attemptNumber,
+      adapterMode: 'MOCK',
+      success: false,
+      errorMessage: note,
+    });
+    await db
+      .update(notificationEvents)
+      .set({ status: 'MOCK_LOGGED', attemptCount: attemptNumber, lastError: note, updatedAt: new Date() })
+      .where(eq(notificationEvents.id, event.id));
+    return;
+  }
 
   const result = await sendWhatsAppTemplate({
     toPhone: event.recipientPhone,

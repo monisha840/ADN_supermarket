@@ -18,6 +18,7 @@ export interface StoreConfig {
   codEnabled: boolean;
   codMaxOrderPaise: number | null;
   razorpayConfigured: boolean;
+  demoLoginEnabled?: boolean;
   razorpayKeyId: string | null;
   whatsappMode: 'META_CLOUD' | 'EVOLUTION' | 'MOCK';
   deliverySlots: DeliverySlot[];

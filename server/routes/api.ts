@@ -47,6 +47,7 @@ import {
   type AuthRequest,
 } from '../middleware/auth.ts';
 import { env, isRazorpayConfigured } from '../config/env.ts';
+import { DEMO_ADMIN_EMAIL, DEMO_ADMIN_NAME, isDemoLoginEnabled, isDemoUser } from '../config/demo.ts';
 import { getActiveWhatsAppMode } from '../integrations/whatsapp.ts';
 import { verifyRazorpayPaymentSignature } from '../integrations/razorpay.ts';
 import {
@@ -111,6 +112,7 @@ apiRouter.get('/store/config', async (_req, res) => {
         codEnabled: settings.codEnabled,
         codMaxOrderPaise: settings.codMaxOrderPaise,
         razorpayConfigured: isRazorpayConfigured(),
+        demoLoginEnabled: isDemoLoginEnabled(),
         razorpayKeyId: isRazorpayConfigured() ? env.razorpayKeyId : null,
         whatsappMode: getActiveWhatsAppMode(),
         deliverySlots: slots,
@@ -339,8 +341,75 @@ apiRouter.post('/auth/login', async (req, res) => {
   }
 });
 
+// Public demo: one click signs in as the shared demo admin (STAFF_MANAGER, limited by demoAdminGuard).
+// The account has no password, so it cannot be entered any other way. Off unless DEMO_LOGIN_ENABLED=true.
+apiRouter.post('/auth/demo-login', async (_req, res) => {
+  if (!isDemoLoginEnabled()) {
+    res.status(404).json({ error: { code: 'NOT_FOUND', message: 'Demo sign-in is not available.' } });
+    return;
+  }
+  try {
+    let [user] = await db.select().from(users).where(eq(users.email, DEMO_ADMIN_EMAIL)).limit(1);
+    if (!user) {
+      [user] = await db
+        .insert(users)
+        .values({ email: DEMO_ADMIN_EMAIL, fullName: DEMO_ADMIN_NAME, authProvider: 'demo', passwordHash: null })
+        .onConflictDoUpdate({ target: users.email, set: { updatedAt: new Date() } })
+        .returning();
+    }
+    if (!user.isActive) {
+      res.status(403).json({ error: { code: 'FORBIDDEN', message: 'Demo sign-in is disabled.' } });
+      return;
+    }
+    await assignRole(user.id, ROLE_CODES.STAFF_MANAGER);
+    await db.update(users).set({ lastLoginAt: new Date() }).where(eq(users.id, user.id));
+
+    const token = generateOpaqueToken();
+    // Short demo sessions: 12 hours.
+    const expiresAt = new Date(Date.now() + 12 * 60 * 60 * 1000);
+    await db.insert(sessions).values({ userId: user.id, tokenHash: sha256Hex(token), expiresAt });
+
+    const assignedRoles = await db
+      .select({ code: roles.code })
+      .from(userRoles)
+      .innerJoin(roles, eq(userRoles.roleId, roles.id))
+      .where(eq(userRoles.userId, user.id));
+
+    await recordAdminActivity({
+      actorUserId: user.id,
+      action: 'ADMIN_LOGIN',
+      entityType: 'auth',
+      entityId: user.id,
+      afterJson: { email: user.email, demo: true },
+    });
+
+    setSessionCookie(res, token, expiresAt);
+    res.json({
+      data: {
+        token,
+        expiresAt: expiresAt.toISOString(),
+        user: {
+          id: user.id,
+          email: user.email,
+          fullName: user.fullName,
+          phone: user.phone,
+          authProvider: user.authProvider,
+          roles: assignedRoles.map((r) => r.code),
+        },
+      },
+    });
+  } catch (err) {
+    logger.error('Demo login failed', err);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Demo sign-in failed. Please try again.' } });
+  }
+});
+
 // One-time first-run owner claim (locks itself immediately once an OWNER_ADMIN exists)
 apiRouter.post('/auth/setup-admin', optionalAuth, async (req: AuthRequest, res) => {
+  if (isDemoUser(req.user)) {
+    res.status(403).json({ error: { code: "DEMO_RESTRICTED", message: "Demo mode: the demo account cannot claim the owner role." } });
+    return;
+  }
   const parsed = parseBody(setupAdminSchema, req.body);
   if (!parsed.ok) {
     res.status(400).json({ error: { code: 'VALIDATION_ERROR', message: parsed.message } });

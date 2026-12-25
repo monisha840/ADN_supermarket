@@ -181,6 +181,7 @@ const authLimiter = rateLimit({
 });
 app.use('/api/v1/auth/login', authLimiter);
 app.use('/api/v1/auth/register', authLimiter);
+app.use('/api/v1/auth/demo-login', authLimiter);
 
 // Safe static serving for dev image uploads (strict path confinement)
 const uploadsDir = path.resolve(process.cwd(), 'uploads');

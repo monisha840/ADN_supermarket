@@ -1,6 +1,6 @@
 import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
-import { ArrowLeft, Eye, EyeOff, Lock, ShieldCheck, ShoppingBag } from 'lucide-react';
+import { ArrowLeft, Eye, EyeOff, LayoutDashboard, Lock, ShieldCheck, ShoppingBag } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
 import { Button, Field, inputClass } from '../../components/ui/Primitives.tsx';
 
@@ -10,7 +10,7 @@ function getSafeNext(raw: string | null): string {
 }
 
 export function AuthPage() {
-  const { loginWithEmail, registerWithEmail, loginWithGoogle, showToast, cart, isGuestCart } = useApp();
+  const { loginWithEmail, loginAsDemoAdmin, registerWithEmail, loginWithGoogle, showToast, cart, isGuestCart, storeConfig } = useApp();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const nextPath = getSafeNext(searchParams.get('next'));
@@ -46,6 +46,20 @@ export function AuthPage() {
       navigate(nextPath);
     } catch (err) {
       setError(err instanceof Error ? err.message : 'Authentication failed.');
+    } finally {
+      setLoading(false);
+    }
+  };
+
+  const handleDemoAdmin = async () => {
+    setLoading(true);
+    setError(null);
+    try {
+      await loginAsDemoAdmin();
+      showToast('Signed in to the admin demo');
+      navigate('/admin');
+    } catch (err) {
+      setError(err instanceof Error ? err.message : 'Demo sign-in failed.');
     } finally {
       setLoading(false);
     }
@@ -101,6 +115,19 @@ export function AuthPage() {
           {error && (
             <div className="mb-4 rounded-xl border border-danger/30 bg-danger-soft px-3.5 py-2.5 text-xs font-medium text-danger">
               {error}
+            </div>
+          )}
+
+          {storeConfig?.demoLoginEnabled && mode === 'login' && (
+            <div className="mb-5 rounded-2xl border border-brand/60 bg-brand-soft p-4">
+              <p className="text-xs font-semibold uppercase tracking-wider text-ink">Live demo</p>
+              <p className="mt-1 text-xs leading-relaxed text-text-secondary">
+                Explore the store dashboard with sample orders, customers and stock. No password needed.
+              </p>
+              <Button className="mt-3 w-full" size="lg" disabled={loading} onClick={handleDemoAdmin}>
+                <LayoutDashboard className="h-4 w-4" />
+                <span>Sign in as Admin (demo)</span>
+              </Button>
             </div>
           )}
 

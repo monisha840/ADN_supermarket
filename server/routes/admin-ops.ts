@@ -123,11 +123,16 @@ adminOpsRouter.get('/fulfillment', async (_req, res) => {
     const driverMap = new Map(drivers.map((d) => [d.id, d]));
 
     const nowMs = Date.now();
+    // Store-local (IST) calendar date, to tell same-day orders from ones booked for a later day.
+    const todayIst = new Date(nowMs + 330 * 60 * 1000).toISOString().slice(0, 10);
     const queue = activeOrders.map((o) => {
       const ageMinutes = Math.max(0, Math.round((nowMs - new Date(o.createdAt).getTime()) / 60000));
       const slaTargetMinutes = o.orderStatus === 'OUT_FOR_DELIVERY' ? 45 : 15;
-      const slaState: 'ON_TIME' | 'AT_RISK' | 'BREACHED' =
-        ageMinutes > slaTargetMinutes * 2
+      const slotDate = o.deliverySlotSnapshot?.date ?? null;
+      const scheduledLater = Boolean(slotDate && slotDate > todayIst && o.orderStatus !== 'OUT_FOR_DELIVERY');
+      const slaState: 'ON_TIME' | 'AT_RISK' | 'BREACHED' | 'SCHEDULED' = scheduledLater
+        ? 'SCHEDULED'
+        : ageMinutes > slaTargetMinutes * 2
           ? 'BREACHED'
           : ageMinutes > slaTargetMinutes
             ? 'AT_RISK'
@@ -146,6 +151,7 @@ adminOpsRouter.get('/fulfillment', async (_req, res) => {
         createdAt: o.createdAt,
         ageMinutes,
         slaState,
+        slotDate,
         assignedDriverId: o.assignedDriverId,
         assignedDriver: o.assignedDriverId ? driverMap.get(o.assignedDriverId) ?? null : null,
         items: items.filter((it) => it.orderId === o.id),
@@ -161,7 +167,7 @@ adminOpsRouter.get('/fulfillment', async (_req, res) => {
           confirmed: queue.filter((q) => q.orderStatus === 'CONFIRMED').length,
           packed: queue.filter((q) => q.orderStatus === 'PACKED').length,
           outForDelivery: queue.filter((q) => q.orderStatus === 'OUT_FOR_DELIVERY').length,
-          atRiskOrBreached: queue.filter((q) => q.slaState !== 'ON_TIME').length,
+          atRiskOrBreached: queue.filter((q) => q.slaState === 'AT_RISK' || q.slaState === 'BREACHED').length,
         },
       },
     });
@@ -473,7 +479,7 @@ adminOpsRouter.get('/suppliers', async (_req, res) => {
         leadTimeDays: suppliers.leadTimeDays,
         ratingTenths: suppliers.ratingTenths,
         isActive: suppliers.isActive,
-        poCount: sql<number>`(SELECT count(*)::int FROM purchase_orders po WHERE po.supplier_id = ${suppliers.id})`,
+        poCount: sql<number>`(SELECT count(*)::int FROM purchase_orders po WHERE po.supplier_id = "suppliers"."id")`,
       })
       .from(suppliers)
       .orderBy(desc(suppliers.isActive), asc(suppliers.name));
@@ -936,9 +942,9 @@ adminOpsRouter.get('/growth/rfm', async (_req, res) => {
         fullName: users.fullName,
         email: users.email,
         phone: users.phone,
-        orderCount: sql<number>`(SELECT count(*)::int FROM orders o WHERE o.user_id = ${users.id} AND o.order_status <> 'CANCELLED')`,
-        totalSpentPaise: sql<number>`(SELECT coalesce(sum(o.grand_total_paise), 0)::int FROM orders o WHERE o.user_id = ${users.id} AND o.order_status <> 'CANCELLED')`,
-        lastOrderAt: sql<string | null>`(SELECT max(o.created_at) FROM orders o WHERE o.user_id = ${users.id} AND o.order_status <> 'CANCELLED')`,
+        orderCount: sql<number>`(SELECT count(*)::int FROM orders o WHERE o.user_id = "users"."id" AND o.order_status <> 'CANCELLED')`,
+        totalSpentPaise: sql<number>`(SELECT coalesce(sum(o.grand_total_paise), 0)::int FROM orders o WHERE o.user_id = "users"."id" AND o.order_status <> 'CANCELLED')`,
+        lastOrderAt: sql<string | null>`(SELECT max(o.created_at) FROM orders o WHERE o.user_id = "users"."id" AND o.order_status <> 'CANCELLED')`,
       })
       .from(users)
       .where(
