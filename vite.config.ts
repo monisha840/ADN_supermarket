@@ -30,6 +30,23 @@ export default defineConfig(() => {
     ],
     // Pre-bundle pre-installed React hook libraries at boot so lazy discovery
     // with HMR disabled cannot split React across mismatched .vite/deps hashes.
+    build: {
+      rolldownOptions: {
+        output: {
+          // Big libraries get their own long-lived files so browsers keep them cached across deploys.
+          // Libraries used only by lazily loaded pages (charts, 3D) are still fetched only when needed.
+          codeSplitting: {
+            groups: [
+              { name: 'react', test: /node_modules[\\/](react|react-dom|react-router|react-router-dom|scheduler)[\\/]/, priority: 40 },
+              { name: 'firebase', test: /node_modules[\\/](firebase|@firebase|idb)[\\/]/, priority: 30 },
+              { name: 'motion', test: /node_modules[\\/](motion|framer-motion|motion-dom|motion-utils)[\\/]/, priority: 30 },
+              { name: 'charts', test: /node_modules[\\/](recharts|d3-[^\\/]+|victory-vendor|@reduxjs|redux|immer|reselect)[\\/]/, priority: 30 },
+              { name: 'three', test: /node_modules[\\/]three[\\/]/, priority: 30 },
+            ],
+          },
+        },
+      },
+    },
     optimizeDeps: {
       include: ['react', 'react-dom', 'react-dom/client', 'lucide-react'],
     },

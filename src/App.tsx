@@ -1,48 +1,104 @@
-import React from 'react';
+import React, { Suspense, lazy, type ComponentType } from 'react';
 import { BrowserRouter, Link, Route, Routes } from 'react-router-dom';
 import { MotionConfig } from 'motion/react';
 import { AppProvider, useApp } from './context/AppContext.tsx';
 import { StoreLayout } from './components/layout/StoreLayout.tsx';
 import { Button, ToastViewport } from './components/ui/Primitives.tsx';
 import { HomePage } from './pages/storefront/Home.tsx';
-import { CatalogPage } from './pages/storefront/Catalog.tsx';
-import { ProductDetailPage } from './pages/storefront/ProductDetail.tsx';
-import { CartPage } from './pages/storefront/CartPage.tsx';
-import { CheckoutPage } from './pages/storefront/CheckoutPage.tsx';
-import { AuthPage } from './pages/storefront/AuthPage.tsx';
-import { AccountPage } from './pages/storefront/AccountPage.tsx';
-import { OrderDetailPage } from './pages/storefront/OrderDetailPage.tsx';
-import { SupportCenterPage } from './pages/storefront/SupportCenterPage.tsx';
 import { SplashPreloader } from './components/storefront/SplashPreloader.tsx';
-import {
-  AboutPage,
-  ContactPage,
-  FaqPage,
-  PrivacyPolicyPage,
-  RefundPolicyPage,
-  ShippingPolicyPage,
-  TermsPage,
-} from './pages/storefront/InfoPages.tsx';
-import { AdminGuard } from './pages/admin/AdminGuard.tsx';
-import { AdminOverviewPage } from './pages/admin/AdminOverview.tsx';
-import { AdminProductsPage } from './pages/admin/AdminProducts.tsx';
-import { AdminCategoriesPage } from './pages/admin/AdminCategories.tsx';
-import { AdminOrderDetailPage, AdminOrdersPage } from './pages/admin/AdminOrders.tsx';
-import { AdminCustomersPage } from './pages/admin/AdminCustomers.tsx';
-import { AdminDriversPage } from './pages/admin/AdminDrivers.tsx';
-import { AdminSupportPage } from './pages/admin/AdminSupport.tsx';
-import { AdminCouponsPage } from './pages/admin/AdminCoupons.tsx';
-import { AdminReportsPage } from './pages/admin/AdminReports.tsx';
-import {
-  AdminActivityPage,
-  AdminNotificationsPage,
-  AdminSettingsPage,
-} from './pages/admin/AdminOperations.tsx';
-import { AdminFulfillmentPage } from './pages/admin/AdminFulfillment.tsx';
-import { AdminInventoryOpsPage } from './pages/admin/AdminInventoryOps.tsx';
-import { AdminSuppliersPage } from './pages/admin/AdminSuppliers.tsx';
-import { AdminFinancePage } from './pages/admin/AdminFinance.tsx';
-import { AdminGrowthPage } from './pages/admin/AdminGrowth.tsx';
+
+// Route-level code splitting: each page below is downloaded the first time it is visited.
+// After a new deploy, a tab still running the old version asks for page files that no longer exist.
+// Reload once to pick up the new version instead of showing a broken page. The flag records which
+// page caused the reload, so a page that is genuinely broken fails once instead of reloading forever.
+const RELOAD_FLAG = 'yellomart:chunk-reload';
+
+function lazyPage<M extends Record<string, unknown>>(load: () => Promise<M>, name: keyof M & string) {
+  return lazy(async () => {
+    try {
+      const mod = await load();
+      if (sessionStorage.getItem(RELOAD_FLAG) === name) sessionStorage.removeItem(RELOAD_FLAG);
+      return { default: mod[name] as ComponentType<any> };
+    } catch (err) {
+      if (sessionStorage.getItem(RELOAD_FLAG) !== name) {
+        sessionStorage.setItem(RELOAD_FLAG, name);
+        window.location.reload();
+        return new Promise<never>(() => {}); // keep showing the loader while the page reloads
+      }
+      throw err;
+    }
+  });
+}
+
+const CatalogPage = lazyPage(() => import('./pages/storefront/Catalog.tsx'), 'CatalogPage');
+const ProductDetailPage = lazyPage(() => import('./pages/storefront/ProductDetail.tsx'), 'ProductDetailPage');
+const CartPage = lazyPage(() => import('./pages/storefront/CartPage.tsx'), 'CartPage');
+const CheckoutPage = lazyPage(() => import('./pages/storefront/CheckoutPage.tsx'), 'CheckoutPage');
+const AuthPage = lazyPage(() => import('./pages/storefront/AuthPage.tsx'), 'AuthPage');
+const AccountPage = lazyPage(() => import('./pages/storefront/AccountPage.tsx'), 'AccountPage');
+const OrderDetailPage = lazyPage(() => import('./pages/storefront/OrderDetailPage.tsx'), 'OrderDetailPage');
+const SupportCenterPage = lazyPage(() => import('./pages/storefront/SupportCenterPage.tsx'), 'SupportCenterPage');
+const AboutPage = lazyPage(() => import('./pages/storefront/InfoPages.tsx'), 'AboutPage');
+const ContactPage = lazyPage(() => import('./pages/storefront/InfoPages.tsx'), 'ContactPage');
+const FaqPage = lazyPage(() => import('./pages/storefront/InfoPages.tsx'), 'FaqPage');
+const PrivacyPolicyPage = lazyPage(() => import('./pages/storefront/InfoPages.tsx'), 'PrivacyPolicyPage');
+const RefundPolicyPage = lazyPage(() => import('./pages/storefront/InfoPages.tsx'), 'RefundPolicyPage');
+const ShippingPolicyPage = lazyPage(() => import('./pages/storefront/InfoPages.tsx'), 'ShippingPolicyPage');
+const TermsPage = lazyPage(() => import('./pages/storefront/InfoPages.tsx'), 'TermsPage');
+const AdminGuard = lazyPage(() => import('./pages/admin/AdminGuard.tsx'), 'AdminGuard');
+const AdminOverviewPage = lazyPage(() => import('./pages/admin/AdminOverview.tsx'), 'AdminOverviewPage');
+const AdminProductsPage = lazyPage(() => import('./pages/admin/AdminProducts.tsx'), 'AdminProductsPage');
+const AdminCategoriesPage = lazyPage(() => import('./pages/admin/AdminCategories.tsx'), 'AdminCategoriesPage');
+const AdminOrderDetailPage = lazyPage(() => import('./pages/admin/AdminOrders.tsx'), 'AdminOrderDetailPage');
+const AdminOrdersPage = lazyPage(() => import('./pages/admin/AdminOrders.tsx'), 'AdminOrdersPage');
+const AdminCustomersPage = lazyPage(() => import('./pages/admin/AdminCustomers.tsx'), 'AdminCustomersPage');
+const AdminDriversPage = lazyPage(() => import('./pages/admin/AdminDrivers.tsx'), 'AdminDriversPage');
+const AdminSupportPage = lazyPage(() => import('./pages/admin/AdminSupport.tsx'), 'AdminSupportPage');
+const AdminCouponsPage = lazyPage(() => import('./pages/admin/AdminCoupons.tsx'), 'AdminCouponsPage');
+const AdminReportsPage = lazyPage(() => import('./pages/admin/AdminReports.tsx'), 'AdminReportsPage');
+const AdminActivityPage = lazyPage(() => import('./pages/admin/AdminOperations.tsx'), 'AdminActivityPage');
+const AdminNotificationsPage = lazyPage(() => import('./pages/admin/AdminOperations.tsx'), 'AdminNotificationsPage');
+const AdminSettingsPage = lazyPage(() => import('./pages/admin/AdminOperations.tsx'), 'AdminSettingsPage');
+const AdminFulfillmentPage = lazyPage(() => import('./pages/admin/AdminFulfillment.tsx'), 'AdminFulfillmentPage');
+const AdminInventoryOpsPage = lazyPage(() => import('./pages/admin/AdminInventoryOps.tsx'), 'AdminInventoryOpsPage');
+const AdminSuppliersPage = lazyPage(() => import('./pages/admin/AdminSuppliers.tsx'), 'AdminSuppliersPage');
+const AdminFinancePage = lazyPage(() => import('./pages/admin/AdminFinance.tsx'), 'AdminFinancePage');
+const AdminGrowthPage = lazyPage(() => import('./pages/admin/AdminGrowth.tsx'), 'AdminGrowthPage');
+
+function PageLoader() {
+  return (
+    <div className="flex min-h-[50vh] items-center justify-center" role="status" aria-label="Loading page">
+      <div className="h-8 w-8 animate-spin rounded-full border-2 border-ink border-t-brand" />
+    </div>
+  );
+}
+
+class PageErrorBoundary extends React.Component<{ children: React.ReactNode }, { failed: boolean }> {
+  state = { failed: false };
+  static getDerivedStateFromError() {
+    return { failed: true };
+  }
+  render() {
+    if (!this.state.failed) return this.props.children;
+    return (
+      <div className="mx-auto max-w-md px-4 py-24 text-center" role="alert">
+        <h1 className="text-xl font-bold text-ink">This page couldn’t load</h1>
+        <p className="mt-2 text-sm text-text-secondary">Check your connection and try again.</p>
+        <Button className="mt-6" onClick={() => window.location.reload()}>
+          Reload
+        </Button>
+      </div>
+    );
+  }
+}
+
+function Page({ children }: { children: React.ReactNode }) {
+  return (
+    <PageErrorBoundary>
+      <Suspense fallback={<PageLoader />}>{children}</Suspense>
+    </PageErrorBoundary>
+  );
+}
 
 function AppRoutes() {
   const { toasts, dismissToast } = useApp();
@@ -52,42 +108,42 @@ function AppRoutes() {
       <Routes>
         {/* Customer Storefront Routes */}
         <Route path="/" element={<StoreLayout><HomePage /></StoreLayout>} />
-        <Route path="/catalog" element={<StoreLayout><CatalogPage /></StoreLayout>} />
-        <Route path="/products/:slug" element={<StoreLayout><ProductDetailPage /></StoreLayout>} />
-        <Route path="/cart" element={<StoreLayout><CartPage /></StoreLayout>} />
-        <Route path="/checkout" element={<StoreLayout><CheckoutPage /></StoreLayout>} />
-        <Route path="/login" element={<StoreLayout><AuthPage /></StoreLayout>} />
-        <Route path="/account" element={<StoreLayout><AccountPage /></StoreLayout>} />
-        <Route path="/orders/:id" element={<StoreLayout><OrderDetailPage /></StoreLayout>} />
-        <Route path="/about" element={<StoreLayout><AboutPage /></StoreLayout>} />
-        <Route path="/contact" element={<StoreLayout><ContactPage /></StoreLayout>} />
-        <Route path="/faq" element={<StoreLayout><FaqPage /></StoreLayout>} />
-        <Route path="/shipping-policy" element={<StoreLayout><ShippingPolicyPage /></StoreLayout>} />
-        <Route path="/refund-policy" element={<StoreLayout><RefundPolicyPage /></StoreLayout>} />
-        <Route path="/privacy-policy" element={<StoreLayout><PrivacyPolicyPage /></StoreLayout>} />
-        <Route path="/terms" element={<StoreLayout><TermsPage /></StoreLayout>} />
-        <Route path="/support" element={<StoreLayout><SupportCenterPage /></StoreLayout>} />
-        <Route path="/help" element={<StoreLayout><SupportCenterPage /></StoreLayout>} />
+        <Route path="/catalog" element={<StoreLayout><Page><CatalogPage /></Page></StoreLayout>} />
+        <Route path="/products/:slug" element={<StoreLayout><Page><ProductDetailPage /></Page></StoreLayout>} />
+        <Route path="/cart" element={<StoreLayout><Page><CartPage /></Page></StoreLayout>} />
+        <Route path="/checkout" element={<StoreLayout><Page><CheckoutPage /></Page></StoreLayout>} />
+        <Route path="/login" element={<StoreLayout><Page><AuthPage /></Page></StoreLayout>} />
+        <Route path="/account" element={<StoreLayout><Page><AccountPage /></Page></StoreLayout>} />
+        <Route path="/orders/:id" element={<StoreLayout><Page><OrderDetailPage /></Page></StoreLayout>} />
+        <Route path="/about" element={<StoreLayout><Page><AboutPage /></Page></StoreLayout>} />
+        <Route path="/contact" element={<StoreLayout><Page><ContactPage /></Page></StoreLayout>} />
+        <Route path="/faq" element={<StoreLayout><Page><FaqPage /></Page></StoreLayout>} />
+        <Route path="/shipping-policy" element={<StoreLayout><Page><ShippingPolicyPage /></Page></StoreLayout>} />
+        <Route path="/refund-policy" element={<StoreLayout><Page><RefundPolicyPage /></Page></StoreLayout>} />
+        <Route path="/privacy-policy" element={<StoreLayout><Page><PrivacyPolicyPage /></Page></StoreLayout>} />
+        <Route path="/terms" element={<StoreLayout><Page><TermsPage /></Page></StoreLayout>} />
+        <Route path="/support" element={<StoreLayout><Page><SupportCenterPage /></Page></StoreLayout>} />
+        <Route path="/help" element={<StoreLayout><Page><SupportCenterPage /></Page></StoreLayout>} />
 
         {/* Owner / Admin Routes */}
-        <Route path="/admin" element={<AdminGuard><AdminOverviewPage /></AdminGuard>} />
-        <Route path="/admin/products" element={<AdminGuard><AdminProductsPage /></AdminGuard>} />
-        <Route path="/admin/categories" element={<AdminGuard><AdminCategoriesPage /></AdminGuard>} />
-        <Route path="/admin/orders" element={<AdminGuard><AdminOrdersPage /></AdminGuard>} />
-        <Route path="/admin/orders/:id" element={<AdminGuard><AdminOrderDetailPage /></AdminGuard>} />
-        <Route path="/admin/customers" element={<AdminGuard><AdminCustomersPage /></AdminGuard>} />
-        <Route path="/admin/drivers" element={<AdminGuard><AdminDriversPage /></AdminGuard>} />
-        <Route path="/admin/support" element={<AdminGuard><AdminSupportPage /></AdminGuard>} />
-        <Route path="/admin/coupons" element={<AdminGuard><AdminCouponsPage /></AdminGuard>} />
-        <Route path="/admin/reports" element={<AdminGuard><AdminReportsPage /></AdminGuard>} />
-        <Route path="/admin/notifications" element={<AdminGuard><AdminNotificationsPage /></AdminGuard>} />
-        <Route path="/admin/activity" element={<AdminGuard><AdminActivityPage /></AdminGuard>} />
-        <Route path="/admin/fulfillment" element={<AdminGuard><AdminFulfillmentPage /></AdminGuard>} />
-        <Route path="/admin/inventory" element={<AdminGuard><AdminInventoryOpsPage /></AdminGuard>} />
-        <Route path="/admin/suppliers" element={<AdminGuard><AdminSuppliersPage /></AdminGuard>} />
-        <Route path="/admin/finance" element={<AdminGuard><AdminFinancePage /></AdminGuard>} />
-        <Route path="/admin/growth" element={<AdminGuard><AdminGrowthPage /></AdminGuard>} />
-        <Route path="/admin/settings" element={<AdminGuard><AdminSettingsPage /></AdminGuard>} />
+        <Route path="/admin" element={<Page><AdminGuard><AdminOverviewPage /></AdminGuard></Page>} />
+        <Route path="/admin/products" element={<Page><AdminGuard><AdminProductsPage /></AdminGuard></Page>} />
+        <Route path="/admin/categories" element={<Page><AdminGuard><AdminCategoriesPage /></AdminGuard></Page>} />
+        <Route path="/admin/orders" element={<Page><AdminGuard><AdminOrdersPage /></AdminGuard></Page>} />
+        <Route path="/admin/orders/:id" element={<Page><AdminGuard><AdminOrderDetailPage /></AdminGuard></Page>} />
+        <Route path="/admin/customers" element={<Page><AdminGuard><AdminCustomersPage /></AdminGuard></Page>} />
+        <Route path="/admin/drivers" element={<Page><AdminGuard><AdminDriversPage /></AdminGuard></Page>} />
+        <Route path="/admin/support" element={<Page><AdminGuard><AdminSupportPage /></AdminGuard></Page>} />
+        <Route path="/admin/coupons" element={<Page><AdminGuard><AdminCouponsPage /></AdminGuard></Page>} />
+        <Route path="/admin/reports" element={<Page><AdminGuard><AdminReportsPage /></AdminGuard></Page>} />
+        <Route path="/admin/notifications" element={<Page><AdminGuard><AdminNotificationsPage /></AdminGuard></Page>} />
+        <Route path="/admin/activity" element={<Page><AdminGuard><AdminActivityPage /></AdminGuard></Page>} />
+        <Route path="/admin/fulfillment" element={<Page><AdminGuard><AdminFulfillmentPage /></AdminGuard></Page>} />
+        <Route path="/admin/inventory" element={<Page><AdminGuard><AdminInventoryOpsPage /></AdminGuard></Page>} />
+        <Route path="/admin/suppliers" element={<Page><AdminGuard><AdminSuppliersPage /></AdminGuard></Page>} />
+        <Route path="/admin/finance" element={<Page><AdminGuard><AdminFinancePage /></AdminGuard></Page>} />
+        <Route path="/admin/growth" element={<Page><AdminGuard><AdminGrowthPage /></AdminGuard></Page>} />
+        <Route path="/admin/settings" element={<Page><AdminGuard><AdminSettingsPage /></AdminGuard></Page>} />
 
         {/* Fallback */}
         <Route
