@@ -10,7 +10,7 @@ import { Button, ConfirmDialog, EmptyState, Field, inputClass, StatusText } from
 import type { Address, OrderRecord, ProductSummary } from '../../types.ts';
 
 export function AccountPage() {
-  const { user, logout, refreshUser, refreshCart, showToast } = useApp();
+  const { user, authLoading, logout, refreshUser, refreshCart, showToast } = useApp();
   const navigate = useNavigate();
   const [tab, setTab] = useState<'orders' | 'addresses' | 'wishlist' | 'profile'>('orders');
 
@@ -41,6 +41,8 @@ export function AccountPage() {
   const [deleteAddrId, setDeleteAddrId] = useState<string | null>(null);
 
   useEffect(() => {
+    // Wait for the session check on a fresh page load before deciding the user is signed out.
+    if (authLoading) return;
     if (!user) {
       navigate('/login');
       return;
@@ -60,7 +62,7 @@ export function AccountPage() {
       })
       .catch(() => {})
       .finally(() => setLoading(false));
-  }, [user, navigate]);
+  }, [authLoading, user, navigate]);
 
   if (!user) return null;
 

@@ -26,6 +26,9 @@ app.use(
   helmet({
     contentSecurityPolicy: false,
     crossOriginEmbedderPolicy: false,
+    // Razorpay (bank / 3-D Secure windows) and Firebase Google sign-in open pop-ups and must keep a
+    // handle to them. Helmet's default "same-origin" severs that link and leaves the pop-up blank.
+    crossOriginOpenerPolicy: { policy: 'same-origin-allow-popups' },
   }),
 );
 

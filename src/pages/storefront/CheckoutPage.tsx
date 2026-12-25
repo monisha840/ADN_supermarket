@@ -45,6 +45,7 @@ function loadRazorpayScript(): Promise<boolean> {
 export function CheckoutPage() {
   const {
     user,
+    authLoading,
     cart,
     activeCoupons,
     storeConfig,
@@ -88,6 +89,8 @@ export function CheckoutPage() {
   const idempotencyKeyRef = useRef<string>(`${Date.now()}-${Math.random().toString(36).slice(2, 12)}`);
 
   useEffect(() => {
+    // Wait for the session check on a fresh page load before deciding the shopper is signed out.
+    if (authLoading) return;
     if (!user) {
       navigate('/login');
       return;
@@ -102,7 +105,7 @@ export function CheckoutPage() {
         }
       })
       .catch(() => {});
-  }, [user, navigate]);
+  }, [authLoading, user, navigate]);
 
   if (!cart || cart.items.length === 0) {
     return (
