@@ -15,6 +15,7 @@ import { useCart } from '../../context/cart';
 import { useQuery } from '../../components/shop/data';
 import { ErrorState, RowSkeleton, SignInPrompt } from '../../components/shop/kit';
 import { OrderCard, buyAgain } from '../../components/shop/orders';
+import { useGutter } from '../../lib/layout';
 
 const FILTERS = [
   { id: 'all', label: 'All' },
@@ -25,6 +26,7 @@ const FILTERS = [
 
 export default function OrdersScreen() {
   const insets = useSafeAreaInsets();
+  const gutter = useGutter();
   const toast = useToast();
   const { user } = useAuth();
   const { replace, refresh: refreshCart } = useCart();
@@ -93,7 +95,7 @@ export default function OrdersScreen() {
       <FlatList
         data={rows}
         keyExtractor={(o) => o.id}
-        contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: space.huge, gap: space.md }}
+        contentContainerStyle={{ paddingHorizontal: gutter, paddingBottom: space.huge, gap: space.md }}
         showsVerticalScrollIndicator={false}
         ListHeaderComponent={header}
         refreshControl={<RefreshControl refreshing={q.refreshing} onRefresh={q.refresh} tintColor={colors.ink} colors={[colors.ink]} />}

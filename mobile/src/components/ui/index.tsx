@@ -360,7 +360,8 @@ const styles = StyleSheet.create({
   },
   inputText: { flex: 1, fontFamily: fonts.medium, fontSize: 15, color: colors.text, paddingVertical: 12 },
   badge: { alignSelf: 'flex-start', paddingHorizontal: 8, paddingVertical: 3, borderRadius: radius.pill },
-  empty: { alignItems: 'center', justifyContent: 'center', gap: space.sm, paddingVertical: space.huge, paddingHorizontal: space.xl },
+  // Capped and centred so full-width actions don't stretch across tablets in landscape.
+  empty: { width: '100%', maxWidth: 520, alignSelf: 'center', alignItems: 'center', justifyContent: 'center', gap: space.sm, paddingVertical: space.huge, paddingHorizontal: space.xl },
   emptyIcon: {
     width: 64,
     height: 64,

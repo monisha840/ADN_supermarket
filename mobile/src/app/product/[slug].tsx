@@ -49,7 +49,7 @@ function Accordion({ title, body, initiallyOpen }: { title: string; body: string
 export default function ProductScreen() {
   const { slug } = useLocalSearchParams<{ slug: string }>();
   const insets = useSafeAreaInsets();
-  const { width } = useWindowDimensions();
+  const { width, height } = useWindowDimensions();
   const toast = useToast();
   const { user } = useAuth();
   const { quantityOf, add, setQuantity, wishlistIds, toggleWishlist, recordView, itemCount } = useCart();
@@ -101,7 +101,8 @@ export default function ProductScreen() {
     return idx;
   }, [p]);
 
-  const heroH = Math.round(width * 0.92);
+  // Square-ish photo on phones; capped in landscape so the details stay on screen.
+  const heroH = Math.round(Math.min(width * 0.92, height * 0.6));
 
   if (!p) {
     return (

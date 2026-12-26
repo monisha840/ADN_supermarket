@@ -657,6 +657,10 @@ const styles = StyleSheet.create({
     gap: 2,
   },
   sheet: {
+    // Full width on phones; a centred card on tablets and in landscape.
+    width: '100%',
+    maxWidth: 640,
+    alignSelf: 'center',
     backgroundColor: colors.surface,
     borderTopLeftRadius: radius.xxl,
     borderTopRightRadius: radius.xxl,

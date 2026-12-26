@@ -21,6 +21,7 @@ import { AddressCard, AddressSheet } from '../components/shop/address';
 import { SlotPicker } from '../components/shop/SlotPicker';
 import { BillDetails } from '../components/shop/bill';
 import { RazorpaySheet, type RazorpayOptions, type RazorpaySuccess } from '../components/shop/RazorpaySheet';
+import { useGutter } from '../lib/layout';
 
 const INSTRUCTIONS = ['Leave at door', "Don't ring doorbell", 'Call on arrival', 'No plastic bag (eco)'];
 const SUBSTITUTIONS = ['Call me to replace', 'Replace with similar item', 'Refund unavailable item'];
@@ -51,6 +52,7 @@ function Section({ icon, title, action, children, delay = 0 }: { icon: React.Rea
 
 export default function CheckoutScreen() {
   const insets = useSafeAreaInsets();
+  const gutter = useGutter();
   const toast = useToast();
   const { user, config, booting } = useAuth();
   const { cart, flush, refresh, replace, deliveryDate, setDeliveryDate, slotId, setSlotId, applyCoupon, ready } = useCart();
@@ -267,7 +269,7 @@ export default function CheckoutScreen() {
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
       <Header back title="Checkout" subtitle={`${cart.itemCount} item${cart.itemCount === 1 ? '' : 's'} · ${rupees(cart.grandTotalPaise)}`} />
-      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space.lg, paddingTop: space.xs, gap: space.lg, paddingBottom: space.xxl }}>
+      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space.lg, paddingHorizontal: gutter, paddingTop: space.xs, gap: space.lg, paddingBottom: space.xxl }}>
         {/* Address */}
         <Section
           icon={<MapPin size={16} color={colors.ink} />}

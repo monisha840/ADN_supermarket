@@ -10,6 +10,7 @@ import { useToast } from '../components/ui/screen';
 import { useAuth } from '../context/auth';
 import { errorMessage } from '../lib/api';
 import { colors, radius, space } from '../theme/tokens';
+import { useGutter } from '../lib/layout';
 
 function GoogleMark() {
   return (
@@ -22,6 +23,7 @@ function GoogleMark() {
 export default function LoginScreen() {
   const { next } = useLocalSearchParams<{ next?: string }>();
   const insets = useSafeAreaInsets();
+  const gutter = useGutter(520, space.xl);
   const toast = useToast();
   const { login, register, loginAsDemoAdmin, loginWithGoogle, config } = useAuth();
 
@@ -91,7 +93,7 @@ export default function LoginScreen() {
       <ScrollView
         keyboardShouldPersistTaps="handled"
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ paddingTop: insets.top + space.md, paddingBottom: insets.bottom + space.xxxl, paddingHorizontal: space.xl }}
+        contentContainerStyle={{ paddingTop: insets.top + space.md, paddingBottom: insets.bottom + space.xxxl, paddingHorizontal: gutter }}
       >
         <View style={styles.topRow}>
           <PressableScale onPress={() => done()} accessibilityRole="button" accessibilityLabel="Close" style={styles.close}>

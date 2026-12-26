@@ -20,6 +20,7 @@ import { OrderTracker } from '../../components/shop/OrderTracker';
 import { BillDetails } from '../../components/shop/bill';
 import { buyAgain } from '../../components/shop/orders';
 import { addressLines } from '../../components/shop/address';
+import { useGutter } from '../../lib/layout';
 
 function InfoRow({ icon, title, children }: { icon: React.ReactNode; title: string; children: React.ReactNode }) {
   return (
@@ -36,6 +37,7 @@ function InfoRow({ icon, title, children }: { icon: React.ReactNode; title: stri
 export default function OrderDetailScreen() {
   const { id } = useLocalSearchParams<{ id: string }>();
   const insets = useSafeAreaInsets();
+  const gutter = useGutter();
   const toast = useToast();
   const { replace, refresh: refreshCart } = useCart();
   const q = useQuery<OrderRecord>(id ? `/api/v1/orders/${id}` : null);
@@ -116,7 +118,7 @@ export default function OrderDetailScreen() {
       <Header back title={order.orderNumber} subtitle={`Placed ${dateTime(order.placedAt ?? order.createdAt)}`} right={<Badge label={ORDER_STATUS_LABELS[order.orderStatus]} tone={statusTone(order.orderStatus)} />} />
       <ScrollView
         showsVerticalScrollIndicator={false}
-        contentContainerStyle={{ padding: space.lg, paddingTop: space.xs, gap: space.lg, paddingBottom: space.xxl }}
+        contentContainerStyle={{ padding: space.lg, paddingHorizontal: gutter, paddingTop: space.xs, gap: space.lg, paddingBottom: space.xxl }}
         refreshControl={<RefreshControl refreshing={q.refreshing} onRefresh={q.refresh} tintColor={colors.ink} colors={[colors.ink]} />}
       >
         <Animated.View entering={FadeInDown.springify().damping(18)}>

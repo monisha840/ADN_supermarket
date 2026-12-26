@@ -16,6 +16,7 @@ import type { CartItem, PublicCoupon } from '../../lib/types';
 import { useQuery } from '../../components/shop/data';
 import { ProductImage, QtyControl, RowSkeleton } from '../../components/shop/kit';
 import { BillDetails, FreeDeliveryProgress } from '../../components/shop/bill';
+import { useGutter } from '../../lib/layout';
 
 function CartLine({ item, last }: { item: CartItem; last?: boolean }) {
   const { setQuantity } = useCart();
@@ -46,6 +47,7 @@ function CartLine({ item, last }: { item: CartItem; last?: boolean }) {
 
 export default function CartScreen() {
   const insets = useSafeAreaInsets();
+  const gutter = useGutter();
   const { user } = useAuth();
   const { cart, isGuest, applyCoupon, removeCoupon, refresh, syncing, ready } = useCart();
   const coupons = useQuery<PublicCoupon[]>('/api/v1/coupons/active');
@@ -106,7 +108,7 @@ export default function CartScreen() {
       <ScrollView
         showsVerticalScrollIndicator={false}
         keyboardShouldPersistTaps="handled"
-        contentContainerStyle={{ paddingTop: insets.top + space.md, paddingHorizontal: space.lg, paddingBottom: space.xxl, gap: space.lg }}
+        contentContainerStyle={{ paddingTop: insets.top + space.md, paddingHorizontal: gutter, paddingBottom: space.xxl, gap: space.lg }}
         refreshControl={user ? <RefreshControl refreshing={refreshing} onRefresh={onRefresh} tintColor={colors.ink} colors={[colors.ink]} /> : undefined}
       >
         <View>

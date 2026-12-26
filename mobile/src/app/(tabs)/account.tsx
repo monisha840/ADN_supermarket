@@ -27,12 +27,14 @@ import { colors, radius, space } from '../../theme/tokens';
 import { useAuth } from '../../context/auth';
 import { useCart } from '../../context/cart';
 import { Group, ListRow, SignInPrompt } from '../../components/shop/kit';
+import { useGutter } from '../../lib/layout';
 
 const chevron = <ChevronRight size={18} color={colors.textTertiary} />;
 const ic = (Icon: typeof Info) => <Icon size={18} color={colors.ink} />;
 
 export default function AccountScreen() {
   const insets = useSafeAreaInsets();
+  const gutter = useGutter();
   const toast = useToast();
   const { user, isAdmin, isDemo, logout } = useAuth();
   const { wishlistIds } = useCart();
@@ -63,7 +65,7 @@ export default function AccountScreen() {
 
   return (
     <View style={{ flex: 1, backgroundColor: colors.page }}>
-      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: insets.top + space.md, paddingHorizontal: space.lg, paddingBottom: space.huge, gap: space.xl }}>
+      <ScrollView showsVerticalScrollIndicator={false} contentContainerStyle={{ paddingTop: insets.top + space.md, paddingHorizontal: gutter, paddingBottom: space.huge, gap: space.xl }}>
         <Text variant="display">Account</Text>
 
         {user ? (

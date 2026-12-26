@@ -13,6 +13,7 @@ import { api, errorMessage } from '../lib/api';
 import { relativeTime, titleCase } from '../lib/format';
 import { useAuth } from '../context/auth';
 import { realContact, useQuery, type SupportTicket } from '../components/shop/data';
+import { useGutter } from '../lib/layout';
 
 const TOPICS = [
   { id: 'refund', label: 'Request Refund / Replacement', short: 'Refund / replacement', desc: 'Damaged, spoiled or wrong item', icon: RefreshCcw },
@@ -23,6 +24,7 @@ const TOPICS = [
 const RESOLUTIONS = ['Instant Replacement', 'Refund to Original Method / Cash', 'Store Credit / Coupon', 'Support Callback'];
 
 export default function SupportScreen() {
+  const gutter = useGutter();
   const params = useLocalSearchParams<{ order?: string; topic?: string }>();
   const insets = useSafeAreaInsets();
   const toast = useToast();
@@ -82,7 +84,7 @@ export default function SupportScreen() {
   return (
     <KeyboardAvoidingView style={{ flex: 1, backgroundColor: colors.page }} behavior={Platform.OS === 'ios' ? 'padding' : undefined}>
       <Header back title="Help & refunds" large subtitle="Damaged items, late orders, payments — we’ve got you." />
-      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space.lg, paddingTop: space.xs, gap: space.lg, paddingBottom: insets.bottom + space.huge }}>
+      <ScrollView keyboardShouldPersistTaps="handled" showsVerticalScrollIndicator={false} contentContainerStyle={{ padding: space.lg, paddingHorizontal: gutter, paddingTop: space.xs, gap: space.lg, paddingBottom: insets.bottom + space.huge }}>
         {submitted ? (
           <Animated.View entering={FadeInDown.springify().damping(16)} style={styles.success}>
             <CheckCircle2 size={22} color={colors.success} />

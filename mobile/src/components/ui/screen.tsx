@@ -7,6 +7,7 @@ import Animated, { FadeInUp, FadeOutUp } from 'react-native-reanimated';
 import { ChevronLeft, CheckCircle2, AlertCircle, Info } from 'lucide-react-native';
 import { colors, radius, shadow, space } from '../../theme/tokens';
 import { PressableScale, Text, haptic } from './index';
+import { useGutter } from '../../lib/layout';
 
 // ---------------------------------------------------------------- Header
 export function Header({
@@ -22,6 +23,7 @@ export function Header({
   right?: React.ReactNode;
   large?: boolean;
 }) {
+  const gutter = useGutter();
   const insets = useSafeAreaInsets();
   const goBack = () => {
     if (typeof back === 'function') back();
@@ -29,7 +31,7 @@ export function Header({
     else router.replace('/');
   };
   return (
-    <View style={[styles.header, { paddingTop: insets.top + space.sm }]}>
+    <View style={[styles.header, { paddingTop: insets.top + space.sm, paddingHorizontal: gutter }]}>
       <View style={styles.headerRow}>
         {back ? (
           <PressableScale onPress={goBack} accessibilityRole="button" accessibilityLabel="Go back" style={styles.iconBtn}>
@@ -89,6 +91,7 @@ export function Screen({
   contentStyle?: StyleProp<ViewStyle>;
   scrollProps?: ScrollViewProps;
 }) {
+  const gutter = useGutter();
   const insets = useSafeAreaInsets();
   return (
     <View style={styles.screen}>
@@ -98,7 +101,7 @@ export function Screen({
           {...scrollProps}
           keyboardShouldPersistTaps="handled"
           showsVerticalScrollIndicator={false}
-          contentContainerStyle={[{ padding: space.lg, paddingBottom: (footer ? space.lg : insets.bottom + space.huge) }, contentStyle]}
+          contentContainerStyle={[{ padding: space.lg, paddingHorizontal: gutter, paddingBottom: (footer ? space.lg : insets.bottom + space.huge) }, contentStyle]}
           refreshControl={onRefresh ? <RefreshControl refreshing={!!refreshing} onRefresh={onRefresh} tintColor={colors.ink} colors={[colors.ink]} /> : undefined}
         >
           {children}

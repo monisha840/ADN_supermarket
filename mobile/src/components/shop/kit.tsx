@@ -348,6 +348,10 @@ const styles = StyleSheet.create({
   stepBtn: { width: 32, height: '100%', alignItems: 'center', justifyContent: 'center' },
   sheetWrap: { flex: 1, justifyContent: 'flex-end' },
   sheet: {
+    // Full width on phones; a centred card on tablets and in landscape.
+    width: '100%',
+    maxWidth: 640,
+    alignSelf: 'center',
     backgroundColor: colors.surface,
     borderTopLeftRadius: radius.xxl,
     borderTopRightRadius: radius.xxl,

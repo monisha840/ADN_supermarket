@@ -14,8 +14,10 @@ import { useAuth } from '../context/auth';
 import { useQuery } from '../components/shop/data';
 import { ErrorState, RowSkeleton, Sheet } from '../components/shop/kit';
 import { AddressCard, AddressSheet, addressLines } from '../components/shop/address';
+import { useGutter } from '../lib/layout';
 
 export default function AddressesScreen() {
+  const gutter = useGutter();
   const insets = useSafeAreaInsets();
   const toast = useToast();
   const { user, booting } = useAuth();
@@ -57,7 +59,7 @@ export default function AddressesScreen() {
       <FlatList
         data={q.data ?? []}
         keyExtractor={(a) => a.id}
-        contentContainerStyle={{ padding: space.lg, paddingTop: space.xs, gap: space.md, paddingBottom: space.huge }}
+        contentContainerStyle={{ padding: space.lg, paddingHorizontal: gutter, paddingTop: space.xs, gap: space.md, paddingBottom: space.huge }}
         refreshControl={<RefreshControl refreshing={q.refreshing} onRefresh={q.refresh} tintColor={colors.ink} colors={[colors.ink]} />}
         ListEmptyComponent={
           q.loading ? (

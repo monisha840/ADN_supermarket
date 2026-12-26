@@ -12,11 +12,13 @@ import type { Category, ProductSummary } from '../lib/types';
 import { QUICK_SEARCH_TERMS, useDebounced, useQuery } from '../components/shop/data';
 import { ErrorState, RowSkeleton } from '../components/shop/kit';
 import { ProductRow } from '../components/shop/ProductCard';
+import { useGutter } from '../lib/layout';
 
 const RECENT_KEY = 'ym_recent_searches_v1';
 
 export default function SearchScreen() {
   const insets = useSafeAreaInsets();
+  const gutter = useGutter();
   const [text, setText] = useState('');
   const [recent, setRecent] = useState<string[]>([]);
   const inputRef = useRef<React.ComponentRef<typeof TextInput>>(null);
@@ -104,7 +106,7 @@ export default function SearchScreen() {
 
       {showSuggestions ? (
         <Animated.View entering={FadeIn.duration(160)} style={{ flex: 1 }}>
-        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, gap: space.xxl }}>
+        <ScrollView keyboardShouldPersistTaps="handled" contentContainerStyle={{ padding: space.lg, paddingHorizontal: gutter, gap: space.xxl }}>
           {recent.length > 0 ? (
             <View>
               <View style={styles.blockHead}>
@@ -157,7 +159,7 @@ export default function SearchScreen() {
           keyExtractor={(p) => p.id}
           keyboardShouldPersistTaps="handled"
           keyboardDismissMode="on-drag"
-          contentContainerStyle={{ padding: space.lg, gap: space.md, paddingBottom: insets.bottom + space.huge }}
+          contentContainerStyle={{ padding: space.lg, paddingHorizontal: gutter, gap: space.md, paddingBottom: insets.bottom + space.huge }}
           ListHeaderComponent={
             <View style={{ gap: space.md }}>
               {matchedCats.length > 0 ? (

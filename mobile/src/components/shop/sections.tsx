@@ -108,7 +108,8 @@ export type { Slide as PromoSlide };
 
 export function PromoCarousel({ slides }: { slides: Slide[] }) {
   const { width } = useWindowDimensions();
-  const itemW = width - space.lg * 2;
+  // One banner per screen on phones; two side by side on wide screens (tablets, landscape).
+  const itemW = width >= 900 ? Math.floor((width - space.lg * 2 - space.md) / 2) : width - space.lg * 2;
   const [index, setIndex] = useState(0);
   const indexRef = useRef(0);
   const listRef = useRef<FlatList<Slide>>(null);
@@ -126,6 +127,12 @@ export function PromoCarousel({ slides }: { slides: Slide[] }) {
     }, 5000);
     return () => clearInterval(t);
   }, [slides.length, itemW]);
+
+  // Re-snap to the current banner when the width changes (rotation, split screen), otherwise the
+  // list keeps the old scroll offset and the banners end up off-centre.
+  useEffect(() => {
+    listRef.current?.scrollToOffset({ offset: indexRef.current * (itemW + space.md), animated: false });
+  }, [itemW]);
 
   const onEnd = (e: NativeSyntheticEvent<NativeScrollEvent>) => {
     dragging.current = false;

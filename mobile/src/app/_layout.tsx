@@ -18,8 +18,10 @@ import { AppUpdates } from '../components/AppUpdates';
 import { AuthProvider, useAuth } from '../context/auth';
 import { CartProvider } from '../context/cart';
 import { colors } from '../theme/tokens';
+import { applyOrientationPolicy } from '../lib/orientation';
 
 void SplashScreen.preventAutoHideAsync().catch(() => {});
+void applyOrientationPolicy();
 
 function RootStack() {
   const { booting } = useAuth();
