@@ -202,7 +202,7 @@ export function AdminDriversPage() {
             <span>Total Riders</span>
             <Truck className="h-4 w-4" />
           </div>
-          <div className="mt-2 text-2xl font-extrabold tabular-nums text-ink">{stats.total}</div>
+          <div className="mt-2 break-words text-xl font-extrabold tabular-nums sm:text-2xl text-ink">{stats.total}</div>
           <div className="mt-1 text-xs text-text-secondary tabular-nums">
             {stats.totalCompleted.toLocaleString('en-IN')} lifetime deliveries
           </div>
@@ -212,7 +212,7 @@ export function AdminDriversPage() {
             <span>Available Now</span>
             <CheckCircle2 className="h-4 w-4 text-success" />
           </div>
-          <div className="mt-2 text-2xl font-extrabold tabular-nums text-success">{stats.available}</div>
+          <div className="mt-2 break-words text-xl font-extrabold tabular-nums sm:text-2xl text-success">{stats.available}</div>
           <div className="mt-1 text-xs text-text-secondary">Ready for dispatch</div>
         </div>
         <div className="rounded-2xl border border-border bg-bg-surface p-5">
@@ -220,7 +220,7 @@ export function AdminDriversPage() {
             <span>On Delivery</span>
             <Zap className="h-4 w-4 text-warning" />
           </div>
-          <div className="mt-2 text-2xl font-extrabold tabular-nums text-warning">{stats.onDelivery}</div>
+          <div className="mt-2 break-words text-xl font-extrabold tabular-nums sm:text-2xl text-warning">{stats.onDelivery}</div>
           <div className="mt-1 text-xs text-text-secondary">Active routes in progress</div>
         </div>
         <div className="rounded-2xl border border-border bg-bg-surface p-5">
@@ -228,7 +228,7 @@ export function AdminDriversPage() {
             <span>Off Duty</span>
             <Bike className="h-4 w-4 text-text-secondary" />
           </div>
-          <div className="mt-2 text-2xl font-extrabold tabular-nums text-ink">{stats.offDuty}</div>
+          <div className="mt-2 break-words text-xl font-extrabold tabular-nums sm:text-2xl text-ink">{stats.offDuty}</div>
           <div className="mt-1 text-xs text-text-secondary">Scheduled next shift</div>
         </div>
       </div>

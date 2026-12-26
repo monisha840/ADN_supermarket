@@ -104,7 +104,7 @@ export function ProductCard({ product }: { product: ProductSummary }) {
               <span className="text-[11px] text-text-secondary line-through">{formatINR(variant.mrpPaise)}</span>
             )}
             {unitPrice && (
-              <span className="mt-0.5 text-[10px] font-medium text-text-secondary">{unitPrice.label}</span>
+              <span className="mt-0.5 text-[11px] font-medium text-text-secondary">{unitPrice.label}</span>
             )}
           </div>
 

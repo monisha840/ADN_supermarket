@@ -107,7 +107,7 @@ export function DeliverySlotCalendar({
               </span>
               <span className="text-[10px] opacity-80">{day.monthShort}</span>
               <span
-                className={`mt-1.5 inline-flex items-center gap-1 text-[9px] font-bold tabular-nums ${
+                className={`mt-1.5 inline-flex items-center gap-1 text-[10px] font-bold tabular-nums ${
                   isSelected ? 'text-white/90' : ''
                 }`}
               >

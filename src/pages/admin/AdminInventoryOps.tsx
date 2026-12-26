@@ -221,7 +221,7 @@ export function AdminInventoryOpsPage() {
                 <span>Expired</span>
                 <AlertTriangle className="h-4 w-4 text-danger" />
               </div>
-              <div className="mt-2 text-2xl font-extrabold tabular-nums text-danger">{batchesData?.counts.expired ?? 0}</div>
+              <div className="mt-2 break-words text-xl font-extrabold tabular-nums sm:text-2xl text-danger">{batchesData?.counts.expired ?? 0}</div>
               <div className="mt-1 text-xs text-text-secondary">Remove from shelf immediately</div>
             </div>
             <div className="rounded-2xl border border-border bg-bg-surface p-5">
@@ -229,7 +229,7 @@ export function AdminInventoryOpsPage() {
                 <span>Expiring in 48h</span>
                 <Flame className="h-4 w-4 text-warning" />
               </div>
-              <div className="mt-2 text-2xl font-extrabold tabular-nums text-warning">{batchesData?.counts.expiringSoon48h ?? 0}</div>
+              <div className="mt-2 break-words text-xl font-extrabold tabular-nums sm:text-2xl text-warning">{batchesData?.counts.expiringSoon48h ?? 0}</div>
               <div className="mt-1 text-xs text-text-secondary">Apply clearance markdown</div>
             </div>
             <div className="rounded-2xl border border-border bg-bg-surface p-5">
@@ -237,7 +237,7 @@ export function AdminInventoryOpsPage() {
                 <span>Expiring in 3–7d</span>
                 <CalendarClock className="h-4 w-4 text-ink" />
               </div>
-              <div className="mt-2 text-2xl font-extrabold tabular-nums text-ink">{batchesData?.counts.expiring7d ?? 0}</div>
+              <div className="mt-2 break-words text-xl font-extrabold tabular-nums sm:text-2xl text-ink">{batchesData?.counts.expiring7d ?? 0}</div>
               <div className="mt-1 text-xs text-text-secondary">Prioritize FEFO picking</div>
             </div>
             <div className="rounded-2xl border border-border bg-bg-surface p-5">
@@ -245,7 +245,7 @@ export function AdminInventoryOpsPage() {
                 <span>Cleared / Written Off</span>
                 <CheckCircle2 className="h-4 w-4 text-success" />
               </div>
-              <div className="mt-2 text-2xl font-extrabold tabular-nums text-success">{batchesData?.counts.cleared ?? 0}</div>
+              <div className="mt-2 break-words text-xl font-extrabold tabular-nums sm:text-2xl text-success">{batchesData?.counts.cleared ?? 0}</div>
               <div className="mt-1 text-xs text-text-secondary">Closed batches</div>
             </div>
           </div>
@@ -324,19 +324,19 @@ export function AdminInventoryOpsPage() {
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <div className="rounded-2xl border border-border bg-bg-surface p-5">
               <div className="text-xs text-text-secondary">Out of Stock</div>
-              <div className="mt-2 text-2xl font-extrabold tabular-nums text-danger">{demandData?.summary.stockouts ?? 0}</div>
+              <div className="mt-2 break-words text-xl font-extrabold tabular-nums sm:text-2xl text-danger">{demandData?.summary.stockouts ?? 0}</div>
             </div>
             <div className="rounded-2xl border border-border bg-bg-surface p-5">
               <div className="text-xs text-text-secondary">Reorder Now (&le;5d cover)</div>
-              <div className="mt-2 text-2xl font-extrabold tabular-nums text-warning">{demandData?.summary.reorderNow ?? 0}</div>
+              <div className="mt-2 break-words text-xl font-extrabold tabular-nums sm:text-2xl text-warning">{demandData?.summary.reorderNow ?? 0}</div>
             </div>
             <div className="rounded-2xl border border-border bg-bg-surface p-5">
               <div className="text-xs text-text-secondary">Watch List (6–12d cover)</div>
-              <div className="mt-2 text-2xl font-extrabold tabular-nums text-ink">{demandData?.summary.watch ?? 0}</div>
+              <div className="mt-2 break-words text-xl font-extrabold tabular-nums sm:text-2xl text-ink">{demandData?.summary.watch ?? 0}</div>
             </div>
             <div className="rounded-2xl border border-border bg-bg-surface p-5">
               <div className="text-xs text-text-secondary">Healthy Cover</div>
-              <div className="mt-2 text-2xl font-extrabold tabular-nums text-success">{demandData?.summary.healthy ?? 0}</div>
+              <div className="mt-2 break-words text-xl font-extrabold tabular-nums sm:text-2xl text-success">{demandData?.summary.healthy ?? 0}</div>
             </div>
           </div>
 

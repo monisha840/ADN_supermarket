@@ -87,7 +87,7 @@ export function AdminFinancePage() {
             <span>Gross Taxable Sales</span>
             <IndianRupee className="h-4 w-4" />
           </div>
-          <div className="mt-2 text-2xl font-extrabold tabular-nums text-ink">
+          <div className="mt-2 break-words text-xl font-extrabold tabular-nums sm:text-2xl text-ink">
             {data ? formatINR(data.totals.grossPaise) : '—'}
           </div>
           <div className="mt-1 text-xs text-text-secondary tabular-nums">
@@ -99,7 +99,7 @@ export function AdminFinancePage() {
             <span>Online / Razorpay</span>
             <ShieldCheck className="h-4 w-4 text-success" />
           </div>
-          <div className="mt-2 text-2xl font-extrabold tabular-nums text-ink">
+          <div className="mt-2 break-words text-xl font-extrabold tabular-nums sm:text-2xl text-ink">
             {data ? formatINR(data.totals.razorpayGrossPaise) : '—'}
           </div>
           <div className="mt-1 text-xs text-text-secondary tabular-nums">
@@ -111,7 +111,7 @@ export function AdminFinancePage() {
             <span>COD Cash Collected</span>
             <Banknote className="h-4 w-4 text-success" />
           </div>
-          <div className="mt-2 text-2xl font-extrabold tabular-nums text-success">
+          <div className="mt-2 break-words text-xl font-extrabold tabular-nums sm:text-2xl text-success">
             {data ? formatINR(data.totals.codCollectedPaise) : '—'}
           </div>
           <div className="mt-1 text-xs text-text-secondary tabular-nums">
@@ -123,7 +123,7 @@ export function AdminFinancePage() {
             <span>Refunds Settled</span>
             <RefreshCcw className="h-4 w-4 text-warning" />
           </div>
-          <div className="mt-2 text-2xl font-extrabold tabular-nums text-ink">
+          <div className="mt-2 break-words text-xl font-extrabold tabular-nums sm:text-2xl text-ink">
             {data ? formatINR(data.totals.refundsPaise) : '—'}
           </div>
           <div className="mt-1 text-xs text-text-secondary tabular-nums">

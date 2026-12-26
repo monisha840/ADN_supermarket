@@ -12,6 +12,7 @@ import type { Category, ProductSummary } from '../lib/types';
 import { AISLE_SUBCATEGORIES, useQuery } from '../components/shop/data';
 import { ErrorState, GridSkeleton, Sheet } from '../components/shop/kit';
 import { ProductCard } from '../components/shop/ProductCard';
+import { gridColumns, tileWidth } from '../lib/layout';
 
 const SORTS = [
   { id: 'popular', label: 'Popular' },
@@ -27,7 +28,8 @@ type Params = { category?: string; q?: string; sort?: string; minDiscount?: stri
 export default function CatalogScreen() {
   const params = useLocalSearchParams<Params>();
   const { width } = useWindowDimensions();
-  const colW = Math.floor((width - space.lg * 2 - space.md) / 2);
+  const cols = gridColumns(width, 168);
+  const colW = tileWidth(width, cols);
 
   const [category, setCategory] = useState(params.category ?? 'all');
   const [sort, setSort] = useState(params.sort ?? 'popular');
@@ -130,7 +132,8 @@ export default function CatalogScreen() {
       <FlatList
         data={products.loading && !products.data ? [] : shown}
         keyExtractor={(p) => p.id}
-        numColumns={2}
+        key={`grid-${cols}`}
+        numColumns={cols}
         columnWrapperStyle={{ gap: space.md }}
         contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: space.huge, gap: space.md }}
         showsVerticalScrollIndicator={false}

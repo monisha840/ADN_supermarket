@@ -11,12 +11,14 @@ import { colors, radius, space } from '../../theme/tokens';
 import type { Category } from '../../lib/types';
 import { useQuery } from '../../components/shop/data';
 import { ErrorState, ProductImage } from '../../components/shop/kit';
+import { gridColumns, tileWidth } from '../../lib/layout';
 
 export default function CategoriesScreen() {
   const insets = useSafeAreaInsets();
   const { width } = useWindowDimensions();
   const q = useQuery<Category[]>('/api/v1/categories');
-  const colW = Math.floor((width - space.lg * 2 - space.md) / 2);
+  const cols = gridColumns(width, 150);
+  const colW = tileWidth(width, cols);
   const total = (q.data ?? []).reduce((s, c) => s + c.productCount, 0);
 
   const header = (
@@ -48,7 +50,8 @@ export default function CategoriesScreen() {
       <FlatList
         data={q.data ?? []}
         keyExtractor={(c) => c.id}
-        numColumns={2}
+        key={`grid-${cols}`}
+        numColumns={cols}
         columnWrapperStyle={{ gap: space.md }}
         contentContainerStyle={{ paddingHorizontal: space.lg, paddingBottom: space.huge, gap: space.md }}
         showsVerticalScrollIndicator={false}

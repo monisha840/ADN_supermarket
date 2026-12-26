@@ -25,9 +25,51 @@
   --radius-control: 0.75rem;
   --radius-card: 1rem;
   --radius-hero: 1.25rem;
+
+  /* Extra breakpoint for full-HD and larger monitors (Tailwind's largest default is 2xl = 96rem). */
+  --breakpoint-3xl: 120rem;
+}
+
+/* Responsive page width. Every page container uses max-w-7xl (80rem), which reads --container-7xl,
+   so widening it here lets all pages use big monitors instead of leaving wide empty margins.
+   On very large screens the root font size also grows slightly so text and controls keep a
+   comfortable reading size from a distance. Media queries use the browser's default rem, so the
+   breakpoints themselves don't shift. */
+@media (width >= 96rem) {
+  :root {
+    --container-7xl: 90rem;
+  }
+}
+@media (width >= 120rem) {
+  :root {
+    --container-7xl: 100rem;
+  }
+  html {
+    font-size: 106.25%;
+  }
+}
+@media (width >= 160rem) {
+  :root {
+    --container-7xl: 110rem;
+  }
+  html {
+    font-size: 118.75%;
+  }
 }
 
 @layer base {
+  /* Grid children default to min-width:auto, so one long unbreakable line (a coupon title, an
+     email, an order number) widens the whole column and pushes the page sideways on phones.
+     Letting them shrink keeps every grid inside the viewport; explicit min-w-* utilities still win. */
+  .grid > * {
+    min-width: 0;
+  }
+  img,
+  video,
+  svg {
+    max-width: 100%;
+  }
+
   html {
     font-family: var(--font-sans);
     scroll-behavior: smooth;
@@ -85,5 +127,16 @@
   body {
     background: #ffffff !important;
     color: #171717 !important;
+  }
+}
+
+/* Touch screens: give small text links in the footer and breadcrumbs a comfortable tap height
+   without changing the desktop look. */
+@media (pointer: coarse) {
+  footer li > a,
+  nav[aria-label="Breadcrumb"] a {
+    display: inline-flex;
+    align-items: center;
+    min-height: 32px;
   }
 }

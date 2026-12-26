@@ -137,7 +137,7 @@ export function AdminOverviewPage() {
                 <span>{kpi.label}</span>
                 <Icon className="h-4 w-4" />
               </div>
-              <div className="mt-2 text-2xl font-extrabold tabular-nums text-ink">{kpi.value}</div>
+              <div className="mt-2 break-words text-xl font-extrabold tabular-nums sm:text-2xl text-ink">{kpi.value}</div>
               <div className="mt-1 text-xs text-text-secondary">{kpi.sub}</div>
             </div>
           );
@@ -221,7 +221,7 @@ export function AdminOverviewPage() {
               to={item.to}
               className="group rounded-2xl border border-border bg-bg-surface p-3.5 transition-colors hover:border-ink"
             >
-              <div className="flex items-center justify-between">
+              <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
                 <Icon className="h-4 w-4 text-ink" />
                 <span className="text-xs font-bold text-text-secondary transition-transform group-hover:translate-x-0.5 group-hover:text-ink">
                   →
@@ -255,9 +255,9 @@ export function AdminOverviewPage() {
       {/* Charts Row 1: Revenue Bar + Order Status Donut */}
       <div className="mt-6 grid gap-6 lg:grid-cols-12">
         <div className="rounded-2xl border border-border bg-bg-surface p-5 lg:col-span-8">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <h2 className="text-base font-bold text-ink">Sales Revenue (Last 14 Days)</h2>
-            <Link to="/admin/reports" className="text-xs font-semibold text-ink hover:underline">
+            <Link to="/admin/reports" className="inline-flex min-h-[32px] items-center text-xs font-semibold text-ink hover:underline">
               Full Reports →
             </Link>
           </div>
@@ -337,12 +337,12 @@ export function AdminOverviewPage() {
         </div>
 
         <div className="rounded-2xl border border-border bg-bg-surface p-5 lg:col-span-5">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <h2 className="flex items-center gap-1.5 text-base font-bold text-ink">
               <History className="h-4 w-4 text-text-secondary" />
               Recent Admin Activity
             </h2>
-            <Link to="/admin/activity" className="text-xs font-semibold text-ink hover:underline">
+            <Link to="/admin/activity" className="inline-flex min-h-[32px] items-center text-xs font-semibold text-ink hover:underline">
               All Logs →
             </Link>
           </div>
@@ -369,9 +369,9 @@ export function AdminOverviewPage() {
       {/* Low Stock + Best Sellers */}
       <div className="mt-6 grid gap-6 lg:grid-cols-12">
         <div className="rounded-2xl border border-border bg-bg-surface p-5 lg:col-span-5">
-          <div className="flex items-center justify-between">
+          <div className="flex flex-wrap items-center justify-between gap-x-3 gap-y-1">
             <h2 className="text-base font-bold text-ink">Low-Stock Alerts</h2>
-            <Link to="/admin/products?lowStock=true" className="text-xs font-semibold text-ink hover:underline">
+            <Link to="/admin/products?lowStock=true" className="inline-flex min-h-[32px] items-center text-xs font-semibold text-ink hover:underline">
               Quick Restock →
             </Link>
           </div>
@@ -433,7 +433,7 @@ export function AdminOverviewPage() {
       <div className="mt-6 overflow-hidden rounded-2xl border border-border bg-bg-surface">
         <div className="flex items-center justify-between border-b border-border px-5 py-4">
           <h2 className="text-base font-bold text-ink">Recent Orders</h2>
-          <Link to="/admin/orders" className="text-xs font-semibold text-ink hover:underline">
+          <Link to="/admin/orders" className="inline-flex min-h-[32px] items-center text-xs font-semibold text-ink hover:underline">
             View all →
           </Link>
         </div>

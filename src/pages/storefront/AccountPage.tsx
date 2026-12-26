@@ -352,7 +352,7 @@ export function AccountPage() {
               action={<Button onClick={() => navigate('/catalog')}>Browse Catalogue</Button>}
             />
           ) : (
-            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4">
+            <div className="grid grid-cols-1 gap-5 sm:grid-cols-2 lg:grid-cols-4 2xl:grid-cols-5">
               {wishlist.map((p) => (
                 <ProductCard key={p.id} product={p} />
               ))}

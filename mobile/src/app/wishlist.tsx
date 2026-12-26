@@ -13,13 +13,15 @@ import { useCart } from '../context/cart';
 import { useQuery } from '../components/shop/data';
 import { ErrorState, GridSkeleton } from '../components/shop/kit';
 import { ProductCard } from '../components/shop/ProductCard';
+import { gridColumns, tileWidth } from '../lib/layout';
 
 export default function WishlistScreen() {
   const { width } = useWindowDimensions();
   const { user, booting } = useAuth();
   const { wishlistIds } = useCart();
   const q = useQuery<ProductSummary[]>(user ? '/api/v1/account/wishlist' : null);
-  const colW = Math.floor((width - space.lg * 2 - space.md) / 2);
+  const cols = gridColumns(width, 168);
+  const colW = tileWidth(width, cols);
 
   useEffect(() => {
     if (!booting && !user) router.replace('/login?next=/wishlist');
@@ -34,7 +36,8 @@ export default function WishlistScreen() {
       <FlatList
         data={rows}
         keyExtractor={(p) => p.id}
-        numColumns={2}
+        key={`grid-${cols}`}
+        numColumns={cols}
         columnWrapperStyle={{ gap: space.md }}
         contentContainerStyle={{ padding: space.lg, paddingTop: space.xs, gap: space.md, paddingBottom: space.huge }}
         refreshControl={<RefreshControl refreshing={q.refreshing} onRefresh={q.refresh} tintColor={colors.ink} colors={[colors.ink]} />}

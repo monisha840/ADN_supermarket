@@ -273,7 +273,7 @@ export function ProductDetailPage() {
                         }`}
                       >
                         {isBest && (
-                          <span className="absolute -top-2.5 right-2 rounded bg-success px-1.5 py-0.5 text-[9px] font-bold uppercase tracking-wide text-white">
+                          <span className="absolute -top-2.5 right-2 rounded bg-success px-1.5 py-0.5 text-[10px] font-bold uppercase tracking-wide text-white">
                             Best value
                           </span>
                         )}

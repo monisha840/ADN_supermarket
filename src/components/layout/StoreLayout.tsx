@@ -171,7 +171,7 @@ export function StoreLayout({ children }: { children: React.ReactNode }) {
                     <button
                       type="button"
                       onClick={() => copyTopCoupon(primaryCoupon.code)}
-                      className="inline-flex items-center gap-1 rounded bg-white/10 px-2 py-0.5 font-mono text-[11px] font-semibold text-brand transition-colors hover:bg-white/20"
+                      className="inline-flex min-h-[28px] items-center gap-1 rounded bg-white/10 px-2.5 py-1 font-mono text-[11px] font-semibold text-brand transition-colors hover:bg-white/20"
                     >
                       {copiedCode ? <Check className="h-3 w-3" /> : <Copy className="h-3 w-3" />}
                       {primaryCoupon.code}
@@ -184,7 +184,7 @@ export function StoreLayout({ children }: { children: React.ReactNode }) {
               type="button"
               aria-label="Dismiss offer bar"
               onClick={() => setPromoDismissed(true)}
-              className="rounded p-1 text-neutral-400 hover:bg-white/10 hover:text-white"
+              className="-mr-1.5 shrink-0 rounded-lg p-2 text-neutral-400 hover:bg-white/10 hover:text-white"
             >
               <X className="h-3.5 w-3.5" />
             </button>
@@ -194,7 +194,7 @@ export function StoreLayout({ children }: { children: React.ReactNode }) {
 
       {/* High-utility Zepto/Blinkit-inspired Sticky Header */}
       <header className="sticky top-0 z-40 border-b border-border bg-bg-surface shadow-[0_1px_2px_rgba(0,0,0,0.03)]">
-        <div className="mx-auto flex h-[68px] max-w-7xl items-center gap-3 px-4 sm:gap-5 sm:px-6 lg:px-8">
+        <div className="mx-auto flex h-[68px] max-w-7xl items-center gap-2.5 px-4 sm:gap-4 sm:px-6 lg:px-8 xl:gap-5">
           {/* High-contrast Brand Mark (NO yellow text on white) */}
           <Link
             to="/"
@@ -217,7 +217,7 @@ export function StoreLayout({ children }: { children: React.ReactNode }) {
           {/* Delivery Window Anchor (Zepto/Blinkit signature trust element) */}
           <Link
             to="/shipping-policy"
-            className="hidden shrink-0 items-center gap-2 rounded-xl border border-border bg-bg-page px-3 py-1.5 transition-colors hover:border-ink/30 xl:flex"
+            className="hidden shrink-0 items-center gap-2 rounded-xl border border-border bg-bg-page px-3 py-1.5 transition-colors hover:border-ink/30 2xl:flex"
           >
             <Clock className="h-4 w-4 text-success" strokeWidth={2} />
             <div className="leading-tight">
@@ -229,7 +229,7 @@ export function StoreLayout({ children }: { children: React.ReactNode }) {
           {/* Explicit Home Link for quick return from any sub-page */}
           <Link
             to="/"
-            className="hidden h-10 shrink-0 items-center gap-1.5 rounded-xl px-2.5 text-sm font-semibold text-ink transition-colors hover:bg-bg-muted lg:inline-flex whitespace-nowrap"
+            className="hidden h-10 shrink-0 items-center gap-1.5 rounded-xl px-2.5 text-sm font-semibold text-ink transition-colors hover:bg-bg-muted xl:inline-flex whitespace-nowrap"
           >
             <Home className="h-4 w-4" />
             <span>Home</span>
@@ -297,7 +297,7 @@ export function StoreLayout({ children }: { children: React.ReactNode }) {
           </div>
 
           {/* Persistent Live Search Bar (desktop/tablet) */}
-          <div ref={searchWrapRef} className="relative hidden flex-1 md:block">
+          <div ref={searchWrapRef} className="relative hidden min-w-0 flex-1 md:block">
             <form onSubmit={handleHeaderSearchSubmit} className="relative">
               <Search className="pointer-events-none absolute left-3.5 top-1/2 h-4 w-4 -translate-y-1/2 text-text-secondary" />
               <input
@@ -435,7 +435,7 @@ export function StoreLayout({ children }: { children: React.ReactNode }) {
             {isAdmin && (
               <Link
                 to="/admin"
-                className="hidden h-10 items-center rounded-xl border border-border px-3 text-xs font-semibold text-ink hover:bg-bg-muted lg:inline-flex whitespace-nowrap"
+                className="hidden h-10 shrink-0 items-center rounded-xl border border-border px-3 text-xs font-semibold text-ink hover:bg-bg-muted lg:inline-flex whitespace-nowrap"
               >
                 Admin
               </Link>
@@ -456,7 +456,7 @@ export function StoreLayout({ children }: { children: React.ReactNode }) {
 
             <Link
               to="/support"
-              className="hidden h-10 items-center gap-1.5 rounded-xl px-2.5 text-sm font-medium text-ink transition-colors hover:bg-bg-muted xl:inline-flex whitespace-nowrap shrink-0"
+              className="hidden h-10 items-center gap-1.5 rounded-xl px-2.5 text-sm font-medium text-ink transition-colors hover:bg-bg-muted 2xl:inline-flex whitespace-nowrap shrink-0"
             >
               <HelpCircle className="h-4 w-4" />
               <span>Help</span>
@@ -464,10 +464,13 @@ export function StoreLayout({ children }: { children: React.ReactNode }) {
 
             <Link
               to={user ? '/account' : '/login'}
-              className="hidden h-10 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-ink transition-colors hover:bg-bg-muted sm:inline-flex whitespace-nowrap shrink-0"
+              aria-label={user ? `Account, ${user.fullName}` : 'Login'}
+              className="hidden h-10 shrink-0 items-center gap-1.5 rounded-xl px-3 text-sm font-medium text-ink transition-colors hover:bg-bg-muted sm:inline-flex whitespace-nowrap shrink-0"
             >
               <User className="h-4 w-4" />
-              <span className="max-w-[92px] truncate">{user ? user.fullName.split(' ')[0] : 'Login'}</span>
+              <span className={user ? 'hidden max-w-[92px] truncate xl:inline' : 'max-w-[92px] truncate'}>
+                {user ? user.fullName.split(' ')[0] : 'Login'}
+              </span>
             </Link>
 
             <motion.button
@@ -572,7 +575,7 @@ export function StoreLayout({ children }: { children: React.ReactNode }) {
 
       {/* Complete 4-Column Storefront Footer */}
       <footer className="mt-16 border-t border-border bg-ink text-neutral-300">
-        <div className="mx-auto max-w-7xl px-4 py-14 sm:px-6 lg:px-8">
+        <div className="mx-auto max-w-7xl px-4 pt-14 pb-28 sm:px-6 lg:px-8">
           <div className="grid grid-cols-1 gap-10 sm:grid-cols-2 lg:grid-cols-12">
             {/* Brand & Newsletter */}
             <div className="lg:col-span-4">

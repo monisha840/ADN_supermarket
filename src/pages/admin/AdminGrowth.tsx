@@ -197,22 +197,22 @@ export function AdminGrowthPage() {
           <div className="grid grid-cols-2 gap-4 lg:grid-cols-4">
             <div className="rounded-2xl border border-border bg-bg-surface p-5">
               <div className="text-xs text-text-secondary">VIP Customers</div>
-              <div className="mt-2 text-2xl font-extrabold tabular-nums text-ink">{rfm?.summary.vip ?? 0}</div>
+              <div className="mt-2 break-words text-xl font-extrabold tabular-nums sm:text-2xl text-ink">{rfm?.summary.vip ?? 0}</div>
               <div className="mt-1 text-xs text-text-secondary">4+ orders &amp; ₹2,500+ spend</div>
             </div>
             <div className="rounded-2xl border border-border bg-bg-surface p-5">
               <div className="text-xs text-text-secondary">Loyal Repeat</div>
-              <div className="mt-2 text-2xl font-extrabold tabular-nums text-success">{rfm?.summary.loyal ?? 0}</div>
+              <div className="mt-2 break-words text-xl font-extrabold tabular-nums sm:text-2xl text-success">{rfm?.summary.loyal ?? 0}</div>
               <div className="mt-1 text-xs text-text-secondary">Active multi-order shoppers</div>
             </div>
             <div className="rounded-2xl border border-border bg-bg-surface p-5">
               <div className="text-xs text-text-secondary">At-Risk (&gt;14d idle)</div>
-              <div className="mt-2 text-2xl font-extrabold tabular-nums text-warning">{rfm?.summary.atRisk ?? 0}</div>
+              <div className="mt-2 break-words text-xl font-extrabold tabular-nums sm:text-2xl text-warning">{rfm?.summary.atRisk ?? 0}</div>
               <div className="mt-1 text-xs text-text-secondary">Send win-back coupon</div>
             </div>
             <div className="rounded-2xl border border-border bg-bg-surface p-5">
               <div className="text-xs text-text-secondary">New Shoppers</div>
-              <div className="mt-2 text-2xl font-extrabold tabular-nums text-ink">{rfm?.summary.new ?? 0}</div>
+              <div className="mt-2 break-words text-xl font-extrabold tabular-nums sm:text-2xl text-ink">{rfm?.summary.new ?? 0}</div>
               <div className="mt-1 text-xs text-text-secondary">First-time buyers</div>
             </div>
           </div>
@@ -261,7 +261,7 @@ export function AdminGrowthPage() {
         <>
           <div className="mb-4 rounded-2xl border border-border bg-bg-surface p-5">
             <div className="text-xs text-text-secondary">Total Recoverable Cart Value</div>
-            <div className="mt-1 text-2xl font-extrabold tabular-nums text-ink">
+            <div className="mt-1 break-words text-xl font-extrabold tabular-nums sm:text-2xl text-ink">
               {formatINR(abandoned?.totalAbandonedValuePaise ?? 0)}
             </div>
           </div>

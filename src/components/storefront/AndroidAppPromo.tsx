@@ -47,11 +47,12 @@ export function AndroidHeaderLink() {
   return (
     <Link
       to="/download"
-      className="hidden h-10 items-center gap-1.5 rounded-xl border border-border px-3 text-xs font-semibold text-ink hover:bg-bg-muted xl:inline-flex whitespace-nowrap"
+      className="hidden h-10 w-10 shrink-0 items-center justify-center gap-1.5 rounded-xl border border-border text-xs font-semibold text-ink hover:bg-bg-muted lg:inline-flex whitespace-nowrap 2xl:w-auto 2xl:px-3"
       aria-label="Get the YelloMart Android app"
+      title="Get the Android app"
     >
       <Smartphone className="h-4 w-4" />
-      Get the app
+      <span className="hidden 2xl:inline">Get the app</span>
     </Link>
   );
 }

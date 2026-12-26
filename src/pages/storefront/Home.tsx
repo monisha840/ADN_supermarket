@@ -102,7 +102,7 @@ function ProductShelf({
           </div>
           <Link
             to={seeAllTo}
-            className="text-xs font-bold text-ink underline decoration-brand decoration-2 underline-offset-4 hover:opacity-80 whitespace-nowrap sm:text-sm"
+            className="inline-flex min-h-[32px] items-center text-xs font-bold text-ink underline decoration-brand decoration-2 underline-offset-4 hover:opacity-80 whitespace-nowrap sm:text-sm"
           >
             See all
           </Link>
@@ -297,7 +297,7 @@ export function HomePage() {
           </div>
           <Link
             to="/catalog"
-            className="text-xs font-bold text-ink underline decoration-brand decoration-2 underline-offset-4 hover:opacity-80 whitespace-nowrap sm:text-sm"
+            className="inline-flex min-h-[32px] items-center text-xs font-bold text-ink underline decoration-brand decoration-2 underline-offset-4 hover:opacity-80 whitespace-nowrap sm:text-sm"
           >
             View all
           </Link>
@@ -381,7 +381,7 @@ export function HomePage() {
                 return (
                   <div
                     key={c.code}
-                    className="flex items-center justify-between gap-3 rounded-2xl border border-neutral-800 bg-neutral-900 p-4"
+                    className="flex min-w-0 items-center justify-between gap-3 rounded-2xl border border-neutral-800 bg-neutral-900 p-4"
                   >
                     <div className="min-w-0">
                       <div className="font-mono text-sm font-bold text-brand">{c.code}</div>
@@ -541,7 +541,7 @@ export function HomePage() {
             <h2 className="text-2xl font-extrabold tracking-tight text-ink">Frequently Asked Questions</h2>
             <p className="mt-1 text-sm text-text-secondary">Quick answers about delivery, coupons, and cancellations.</p>
           </div>
-          <Link to="/faq" className="text-xs font-bold text-ink underline decoration-brand decoration-2 underline-offset-4 whitespace-nowrap sm:text-sm">
+          <Link to="/faq" className="inline-flex min-h-[32px] items-center text-xs font-bold text-ink underline decoration-brand decoration-2 underline-offset-4 whitespace-nowrap sm:text-sm">
             All FAQs
           </Link>
         </div>

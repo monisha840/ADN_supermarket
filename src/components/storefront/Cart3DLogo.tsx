@@ -159,7 +159,7 @@ export function MovableCart3DFab() {
         )}
       </span>
       <span className="flex flex-col items-start leading-tight text-left pr-0.5">
-        <span className="text-[10px] font-bold uppercase tracking-wider opacity-80">
+        <span className="text-[11px] font-bold uppercase tracking-wider opacity-80">
           {itemCount > 0 ? 'Drag · Cart' : '3D Cart'}
         </span>
         <span className="text-xs font-extrabold tabular-nums">

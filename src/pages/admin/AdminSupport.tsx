@@ -173,7 +173,7 @@ export function AdminSupportPage() {
             <span>Open &amp; Active</span>
             <AlertCircle className="h-4 w-4 text-danger" />
           </div>
-          <div className="mt-2 text-2xl font-extrabold tabular-nums text-ink">{counts.open}</div>
+          <div className="mt-2 break-words text-xl font-extrabold tabular-nums sm:text-2xl text-ink">{counts.open}</div>
           <div className="mt-1 text-xs text-text-secondary">Needs store follow-up</div>
         </div>
         <div className="rounded-2xl border border-border bg-bg-surface p-5">
@@ -181,7 +181,7 @@ export function AdminSupportPage() {
             <span>Refund Requests</span>
             <RefreshCcw className="h-4 w-4 text-warning" />
           </div>
-          <div className="mt-2 text-2xl font-extrabold tabular-nums text-ink">{counts.refunds}</div>
+          <div className="mt-2 break-words text-xl font-extrabold tabular-nums sm:text-2xl text-ink">{counts.refunds}</div>
           <div className="mt-1 text-xs text-text-secondary tabular-nums">
             {formatINR(counts.refundedPaise)} refunded
           </div>
@@ -191,7 +191,7 @@ export function AdminSupportPage() {
             <span>Complaints</span>
             <MessageSquareWarning className="h-4 w-4 text-ink" />
           </div>
-          <div className="mt-2 text-2xl font-extrabold tabular-nums text-ink">{counts.complaints}</div>
+          <div className="mt-2 break-words text-xl font-extrabold tabular-nums sm:text-2xl text-ink">{counts.complaints}</div>
           <div className="mt-1 text-xs text-text-secondary">{counts.queries + counts.support} queries/help</div>
         </div>
         <div className="rounded-2xl border border-border bg-bg-surface p-5">
@@ -199,7 +199,7 @@ export function AdminSupportPage() {
             <span>Resolved / Closed</span>
             <CheckCircle2 className="h-4 w-4 text-success" />
           </div>
-          <div className="mt-2 text-2xl font-extrabold tabular-nums text-success">{counts.resolved}</div>
+          <div className="mt-2 break-words text-xl font-extrabold tabular-nums sm:text-2xl text-success">{counts.resolved}</div>
           <div className="mt-1 text-xs text-text-secondary">Completed tickets</div>
         </div>
       </div>

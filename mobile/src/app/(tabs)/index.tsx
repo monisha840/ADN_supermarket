@@ -119,7 +119,8 @@ export default function HomeScreen() {
     setRefreshing(false);
   }, [refreshLayout, products, categories, coupons, banners, orders, user]);
 
-  const catCols = 4;
+  // 4 category tiles per row on phones, 6 on small tablets, 8 (one row) on large tablets.
+  const catCols = width >= 900 ? 8 : width >= 600 ? 6 : 4;
   const catW = Math.floor((width - space.lg * 2 - space.md * (catCols - 1)) / catCols);
   const cats = categories.data ?? [];
   const firstName = user?.fullName?.split(' ')[0];

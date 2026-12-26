@@ -295,11 +295,11 @@ export function SupportCenterPage() {
               <li>• <strong className="text-ink">COD refunds:</strong> Settled via store cash handover or UPI once verified.</li>
             </ul>
             <div className="mt-4 flex flex-wrap gap-2">
-              <Link to="/refund-policy" className="text-xs font-bold text-ink underline decoration-brand decoration-2 underline-offset-4">
+              <Link to="/refund-policy" className="inline-flex min-h-[32px] items-center text-xs font-bold text-ink underline decoration-brand decoration-2 underline-offset-4">
                 Full Refund Policy
               </Link>
               <span className="text-border">·</span>
-              <Link to="/account" className="text-xs font-bold text-ink underline decoration-brand decoration-2 underline-offset-4">
+              <Link to="/account" className="inline-flex min-h-[32px] items-center text-xs font-bold text-ink underline decoration-brand decoration-2 underline-offset-4">
                 View My Orders
               </Link>
             </div>

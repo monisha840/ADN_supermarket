@@ -148,22 +148,25 @@ export function AdminLayout({
 
       {/* Main admin workspace */}
       <div className="flex min-w-0 flex-1 flex-col">
-        <header className="sticky top-0 z-30 flex h-16 items-center justify-between gap-4 border-b border-border bg-bg-surface px-4 sm:px-6 lg:px-8">
-          <div className="flex min-w-0 items-center gap-3">
-            <button
-              type="button"
-              onClick={() => setSidebarOpen(true)}
-              className="inline-flex h-10 w-10 items-center justify-center rounded-xl text-ink hover:bg-bg-muted lg:hidden"
-              aria-label="Open admin menu"
-            >
-              <Menu className="h-5 w-5" />
-            </button>
-            <div className="flex min-w-0 items-center gap-2">
-              <ClipboardList className="hidden h-4 w-4 text-text-secondary sm:block" />
-              <h1 className="truncate text-lg font-bold text-ink">{title}</h1>
+        <header className="sticky top-0 z-30 border-b border-border bg-bg-surface px-4 sm:px-6 lg:px-8">
+          {/* Wraps on narrow screens: page actions drop to their own row instead of overflowing. */}
+          <div className="flex min-h-16 flex-wrap items-center justify-between gap-x-4 gap-y-2 py-2.5">
+            <div className="flex min-w-[11rem] flex-1 items-center gap-3">
+              <button
+                type="button"
+                onClick={() => setSidebarOpen(true)}
+                className="inline-flex h-10 w-10 shrink-0 items-center justify-center rounded-xl text-ink hover:bg-bg-muted lg:hidden"
+                aria-label="Open admin menu"
+              >
+                <Menu className="h-5 w-5" />
+              </button>
+              <div className="flex min-w-0 items-center gap-2">
+                <ClipboardList className="hidden h-4 w-4 shrink-0 text-text-secondary sm:block" />
+                <h1 className="truncate text-lg font-bold text-ink">{title}</h1>
+              </div>
             </div>
+            {actions && <div className="flex max-w-full flex-wrap items-center gap-2">{actions}</div>}
           </div>
-          {actions && <div className="flex items-center gap-2 shrink-0">{actions}</div>}
         </header>
 
         <main className="mx-auto w-full max-w-7xl flex-1 p-4 sm:p-6 lg:p-8">
