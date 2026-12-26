@@ -19,6 +19,8 @@ export interface StoreConfig {
   codMaxOrderPaise: number | null;
   razorpayConfigured: boolean;
   demoLoginEnabled?: boolean;
+  /** Public download link for the Android app (APK), when published. */
+  androidApkUrl?: string | null;
   razorpayKeyId: string | null;
   whatsappMode: 'META_CLOUD' | 'EVOLUTION' | 'MOCK';
   deliverySlots: DeliverySlot[];

@@ -2,6 +2,8 @@ import React, { useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import { ArrowLeft, Eye, EyeOff, LayoutDashboard, Lock, ShieldCheck, ShoppingBag } from 'lucide-react';
 import { useApp } from '../../context/AppContext.tsx';
+import { apiFetch } from '../../lib/api.ts';
+import { AndroidAppCard } from '../../components/storefront/AndroidAppPromo.tsx';
 import { Button, Field, inputClass } from '../../components/ui/Primitives.tsx';
 
 function getSafeNext(raw: string | null): string {
@@ -10,11 +12,20 @@ function getSafeNext(raw: string | null): string {
 }
 
 export function AuthPage() {
-  const { loginWithEmail, loginAsDemoAdmin, registerWithEmail, loginWithGoogle, showToast, cart, isGuestCart, storeConfig } = useApp();
+  const { user, loginWithEmail, loginAsDemoAdmin, registerWithEmail, loginWithGoogle, showToast, cart, isGuestCart, storeConfig } = useApp();
   const navigate = useNavigate();
   const [searchParams] = useSearchParams();
   const nextPath = getSafeNext(searchParams.get('next'));
   const initialMode = searchParams.get('mode') === 'register' ? 'register' : 'login';
+  // Opened by the YelloMart Android app for Google sign-in: hand the session back to the app afterwards.
+  const rawRedirect = searchParams.get('redirect') ?? '';
+  const mobileRedirect = searchParams.get('mobile') === '1' && rawRedirect.startsWith('yellomart://') ? rawRedirect : null;
+  const handOffToApp = async () => {
+    if (!mobileRedirect) return false;
+    const res = await apiFetch<{ token: string }>('/api/v1/auth/mobile-handoff', { method: 'POST' });
+    window.location.href = `${mobileRedirect}${mobileRedirect.includes('?') ? '&' : '?'}token=${encodeURIComponent(res.token)}`;
+    return true;
+  };
 
   const [mode, setMode] = useState<'login' | 'register'>(initialMode);
   const [fullName, setFullName] = useState('');
@@ -38,9 +49,11 @@ export function AuthPage() {
     try {
       if (mode === 'login') {
         await loginWithEmail(email, password);
+        if (await handOffToApp()) return;
         showToast('Welcome back!');
       } else {
         await registerWithEmail({ fullName, email, phone, password });
+        if (await handOffToApp()) return;
         showToast('Account created successfully.');
       }
       navigate(nextPath);
@@ -70,6 +83,7 @@ export function AuthPage() {
     setError(null);
     try {
       await loginWithGoogle();
+      if (await handOffToApp()) return;
       showToast('Signed in with Google');
       navigate(nextPath);
     } catch (err) {
@@ -118,7 +132,29 @@ export function AuthPage() {
             </div>
           )}
 
-          {storeConfig?.demoLoginEnabled && mode === 'login' && (
+          {mobileRedirect && (
+            <div className="mb-5 rounded-2xl border border-border bg-bg-muted p-4 text-center">
+              <p className="text-xs font-semibold text-ink">Signing in to the YelloMart app</p>
+              <p className="mt-1 text-xs text-text-secondary">After you sign in you'll be taken straight back to the app.</p>
+              {user && (
+                <Button
+                  className="mt-3 w-full"
+                  disabled={loading}
+                  onClick={() => {
+                    setLoading(true);
+                    handOffToApp().catch((err) => {
+                      setError(err instanceof Error ? err.message : 'Could not return to the app.');
+                      setLoading(false);
+                    });
+                  }}
+                >
+                  <span>Continue to the app as {user.email}</span>
+                </Button>
+              )}
+            </div>
+          )}
+
+          {storeConfig?.demoLoginEnabled && mode === 'login' && !mobileRedirect && (
             <div className="mb-5 rounded-2xl border border-brand/60 bg-brand-soft p-4">
               <p className="text-xs font-semibold uppercase tracking-wider text-ink">Live demo</p>
               <p className="mt-1 text-xs leading-relaxed text-text-secondary">
@@ -240,6 +276,7 @@ export function AuthPage() {
           </div>
         </div>
       </div>
+      {!mobileRedirect && <AndroidAppCard className="mt-4" />}
     </div>
   );
 }

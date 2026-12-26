@@ -31,6 +31,7 @@ import { CartAddOnsCarousel } from '../storefront/CartAddOnsCarousel.tsx';
 import { Cart3DIcon, MovableCart3DFab } from '../storefront/Cart3DLogo.tsx';
 import { DriverTipSelector } from '../storefront/DriverTipSelector.tsx';
 import { OfflineIndicator, PWAInstallButton } from '../storefront/PWAInstallButton.tsx';
+import { AndroidDownloadButton, AndroidHeaderLink } from '../storefront/AndroidAppPromo.tsx';
 import type { ProductSummary } from '../../types.ts';
 
 export function StoreLayout({ children }: { children: React.ReactNode }) {
@@ -430,6 +431,7 @@ export function StoreLayout({ children }: { children: React.ReactNode }) {
 
           {/* Right Utility Actions: Wishlist, Account, Admin (if authorized), Live Cart */}
           <div className="ml-auto flex shrink-0 items-center gap-1.5 sm:gap-2">
+            <AndroidHeaderLink />
             {isAdmin && (
               <Link
                 to="/admin"
@@ -558,6 +560,9 @@ export function StoreLayout({ children }: { children: React.ReactNode }) {
               <Link to="/admin" onClick={() => setMobileMenuOpen(false)} className="py-1 text-ink">
                 Owner Dashboard
               </Link>
+              <Link to="/download" onClick={() => setMobileMenuOpen(false)} className="py-1 font-semibold text-ink">
+                Download the Android app
+              </Link>
             </div>
           </div>
         )}
@@ -652,6 +657,7 @@ export function StoreLayout({ children }: { children: React.ReactNode }) {
                 <li className="pt-2"><Link to="/account" className="hover:text-brand">Track Orders</Link></li>
                 <li><Link to="/cart" className="hover:text-brand">Shopping Basket</Link></li>
                 <li><Link to="/admin" className="hover:text-brand">Owner Dashboard</Link></li>
+                <li><Link to="/download" className="hover:text-brand">Android App</Link></li>
               </ul>
             </div>
           </div>
@@ -659,6 +665,7 @@ export function StoreLayout({ children }: { children: React.ReactNode }) {
           <div className="mt-12 flex flex-col items-start justify-between gap-4 border-t border-neutral-800 pt-6 text-xs text-neutral-500 sm:flex-row sm:items-center">
             <span>© {new Date().getFullYear()} YelloMart Supermarket. All rights reserved.</span>
             <div className="flex flex-wrap items-center gap-3 text-[11px] text-neutral-400">
+              <AndroidDownloadButton dark label="Download for Android" className="px-3 py-1.5 text-[11px]" />
               <PWAInstallButton variant="footer" />
               <span className="rounded-md bg-neutral-800 px-2.5 py-1 text-neutral-200">Cash on Delivery Active</span>
               {storeConfig?.razorpayConfigured && (

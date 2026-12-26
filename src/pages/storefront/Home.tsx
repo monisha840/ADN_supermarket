@@ -21,6 +21,7 @@ import { ProductCard } from '../../components/storefront/ProductCard.tsx';
 import { SlidingPromoHero } from '../../components/storefront/SlidingPromoHero.tsx';
 import { SafeImage, SkeletonCard } from '../../components/ui/Primitives.tsx';
 import { FaqAccordion } from './InfoPages.tsx';
+import { AndroidAppBanner } from '../../components/storefront/AndroidAppPromo.tsx';
 import type { OrderRecord, ProductSummary } from '../../types.ts';
 
 const PROMO_TILES = [
@@ -405,6 +406,9 @@ export function HomePage() {
           </div>
         </section>
       )}
+
+      {/* Android app promo */}
+      <AndroidAppBanner />
 
       {/* 6. Zepto/Blinkit Aisle-by-Aisle Shelves */}
       <ProductShelf

@@ -7,6 +7,7 @@ import { formatDate, formatINR } from '../../lib/format.ts';
 import { ORDER_STATUS_LABELS, PAYMENT_STATUS_LABELS } from '../../../shared/constants.ts';
 import { ProductCard } from '../../components/storefront/ProductCard.tsx';
 import { Button, ConfirmDialog, EmptyState, Field, inputClass, StatusText } from '../../components/ui/Primitives.tsx';
+import { AndroidAppCard } from '../../components/storefront/AndroidAppPromo.tsx';
 import type { Address, OrderRecord, ProductSummary } from '../../types.ts';
 
 export function AccountPage() {
@@ -134,6 +135,7 @@ export function AccountPage() {
 
   return (
     <div className="mx-auto max-w-6xl px-4 py-8 sm:px-6 lg:px-8">
+      <AndroidAppCard className="mb-6" />
       <div className="flex flex-wrap items-center justify-between gap-4 border-b border-border pb-6">
         <div>
           <h1 className="text-3xl font-extrabold tracking-tight text-ink">My Account</h1>

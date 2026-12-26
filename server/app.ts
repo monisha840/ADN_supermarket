@@ -8,6 +8,7 @@ import rateLimit from 'express-rate-limit';
 import { eq } from 'drizzle-orm';
 import { apiRouter } from './routes/api.ts';
 import { adminRouter } from './routes/admin.ts';
+import { appRouter } from './routes/app.ts';
 import { verifyRazorpayWebhookSignature } from './integrations/razorpay.ts';
 import { env } from './config/env.ts';
 import { db } from '../src/db/index.ts';
@@ -216,6 +217,7 @@ app.get('/api/v1/cron/expire-pending-payments', async (req, res) => {
 });
 
 app.use('/api/v1/admin', adminRouter);
+app.use('/api/v1/app', appRouter);
 app.use('/api/v1', apiRouter);
 
 // Error handler (including multer upload errors)

@@ -39,6 +39,7 @@ const AccountPage = lazyPage(() => import('./pages/storefront/AccountPage.tsx'),
 const OrderDetailPage = lazyPage(() => import('./pages/storefront/OrderDetailPage.tsx'), 'OrderDetailPage');
 const SupportCenterPage = lazyPage(() => import('./pages/storefront/SupportCenterPage.tsx'), 'SupportCenterPage');
 const AboutPage = lazyPage(() => import('./pages/storefront/InfoPages.tsx'), 'AboutPage');
+const DownloadAppPage = lazyPage(() => import('./components/storefront/AndroidAppPromo.tsx'), 'DownloadAppPage');
 const ContactPage = lazyPage(() => import('./pages/storefront/InfoPages.tsx'), 'ContactPage');
 const FaqPage = lazyPage(() => import('./pages/storefront/InfoPages.tsx'), 'FaqPage');
 const PrivacyPolicyPage = lazyPage(() => import('./pages/storefront/InfoPages.tsx'), 'PrivacyPolicyPage');
@@ -123,6 +124,7 @@ function AppRoutes() {
         <Route path="/privacy-policy" element={<StoreLayout><Page><PrivacyPolicyPage /></Page></StoreLayout>} />
         <Route path="/terms" element={<StoreLayout><Page><TermsPage /></Page></StoreLayout>} />
         <Route path="/support" element={<StoreLayout><Page><SupportCenterPage /></Page></StoreLayout>} />
+        <Route path="/download" element={<StoreLayout><Page><DownloadAppPage /></Page></StoreLayout>} />
         <Route path="/help" element={<StoreLayout><Page><SupportCenterPage /></Page></StoreLayout>} />
 
         {/* Owner / Admin Routes */}

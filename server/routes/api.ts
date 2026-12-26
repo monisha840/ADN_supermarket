@@ -113,6 +113,7 @@ apiRouter.get('/store/config', async (_req, res) => {
         codMaxOrderPaise: settings.codMaxOrderPaise,
         razorpayConfigured: isRazorpayConfigured(),
         demoLoginEnabled: isDemoLoginEnabled(),
+        androidApkUrl: (process.env['ANDROID_APK_URL'] ?? '').trim() || null,
         razorpayKeyId: isRazorpayConfigured() ? env.razorpayKeyId : null,
         whatsappMode: getActiveWhatsAppMode(),
         deliverySlots: slots,
@@ -521,6 +522,21 @@ apiRouter.post('/auth/setup-admin', optionalAuth, async (req: AuthRequest, res) 
     }
     logger.error('First-run admin setup failed', err);
     res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Failed to set up owner account.' } });
+  }
+});
+
+// Mobile app sign-in handoff: the app opens the website's /login?mobile=1 in a secure browser tab;
+// once the shopper is signed in there (email or Google), the page calls this to mint a separate
+// session for the app and redirects to yellomart://auth?token=... The token is never stored by the site.
+apiRouter.post('/auth/mobile-handoff', requireAuth, async (req: AuthRequest, res) => {
+  try {
+    const token = generateOpaqueToken();
+    const expiresAt = new Date(Date.now() + 30 * 24 * 60 * 60 * 1000);
+    await db.insert(sessions).values({ userId: req.user!.id, tokenHash: sha256Hex(token), expiresAt });
+    res.json({ data: { token, expiresAt: expiresAt.toISOString() } });
+  } catch (err) {
+    logger.error('Mobile handoff failed', err);
+    res.status(500).json({ error: { code: 'SERVER_ERROR', message: 'Could not hand the session to the app.' } });
   }
 });
 

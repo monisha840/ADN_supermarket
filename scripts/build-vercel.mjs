@@ -8,6 +8,7 @@ import { build } from 'esbuild';
 import { nodeFileTrace } from '@vercel/nft';
 import { execSync } from 'node:child_process';
 import fs from 'node:fs';
+import crypto from 'node:crypto';
 import path from 'node:path';
 import { fileURLToPath } from 'node:url';
 
@@ -94,6 +95,65 @@ fs.writeFileSync(
 fs.rmSync(stageDir, { recursive: true, force: true });
 log(`function packaged with ${copied} dependency files`);
 
+// 2b. Android app over-the-air update (Expo Updates protocol). Exports the app's JS bundle from mobile/
+//     into static/app-updates/<id>/ and writes the manifest the API serves at /api/v1/app/updates/manifest.
+//     Never fails the website build: without it, installed apps simply keep the version they have.
+const mobileDir = path.join(root, 'mobile');
+if (fs.existsSync(path.join(mobileDir, 'package.json')) && process.env.SKIP_APP_UPDATE !== '1') {
+  try {
+    log('exporting Android app update');
+    if (!fs.existsSync(path.join(mobileDir, 'node_modules'))) {
+      execSync('npm ci --no-audit --no-fund', { cwd: mobileDir, stdio: 'inherit' });
+    }
+    const exportDir = path.join(root, '.vercel-app-export');
+    fs.rmSync(exportDir, { recursive: true, force: true });
+    execSync(`npx expo export --platform android --output-dir "${exportDir}"`, {
+      cwd: mobileDir,
+      stdio: 'inherit',
+      env: { ...process.env, EXPO_NO_TELEMETRY: '1', CI: '1' },
+    });
+    const meta = JSON.parse(fs.readFileSync(path.join(exportDir, 'metadata.json'), 'utf8')).fileMetadata.android;
+    const appJson = JSON.parse(fs.readFileSync(path.join(mobileDir, 'app.json'), 'utf8')).expo;
+    const runtimeVersion = typeof appJson.runtimeVersion === 'string' ? appJson.runtimeVersion : appJson.version;
+    const sha256 = (buf) => crypto.createHash('sha256').update(buf).digest('base64url');
+    const md5 = (buf) => crypto.createHash('md5').update(buf).digest('hex');
+    const types = { png: 'image/png', jpg: 'image/jpeg', jpeg: 'image/jpeg', gif: 'image/gif', webp: 'image/webp', svg: 'image/svg+xml', ttf: 'font/ttf', otf: 'font/otf', woff: 'font/woff', woff2: 'font/woff2', json: 'application/json', mp3: 'audio/mpeg', mp4: 'video/mp4' };
+
+    const bundleBuf = fs.readFileSync(path.join(exportDir, meta.bundle));
+    const assetBufs = meta.assets.map((a) => ({ a, buf: fs.readFileSync(path.join(exportDir, a.path)) }));
+    const digest = crypto.createHash('sha256').update(bundleBuf);
+    for (const { buf } of assetBufs) digest.update(buf);
+    const h = digest.digest('hex');
+    // Content-derived UUID: the same code always yields the same update id.
+    const variant = ((parseInt(h[16], 16) & 0x3) | 0x8).toString(16);
+    const id = `${h.slice(0, 8)}-${h.slice(8, 12)}-4${h.slice(13, 16)}-${variant}${h.slice(17, 20)}-${h.slice(20, 32)}`;
+    const base = `/app-updates/${id}`;
+    fs.cpSync(exportDir, path.join(out, 'static', 'app-updates', id), { recursive: true });
+
+    const manifest = {
+      id,
+      createdAt: new Date().toISOString(),
+      runtimeVersion,
+      appVersion: appJson.version,
+      commit: process.env.VERCEL_GIT_COMMIT_SHA ?? null,
+      launchAsset: { hash: sha256(bundleBuf), key: md5(bundleBuf), contentType: 'application/javascript', path: `${base}/${meta.bundle}` },
+      assets: assetBufs.map(({ a, buf }) => ({
+        hash: sha256(buf),
+        key: path.basename(a.path),
+        contentType: types[a.ext] ?? 'application/octet-stream',
+        fileExtension: `.${a.ext}`,
+        path: `${base}/${a.path}`,
+      })),
+    };
+    fs.mkdirSync(path.join(funcDir, 'app-update'), { recursive: true });
+    fs.writeFileSync(path.join(funcDir, 'app-update', 'manifest.json'), JSON.stringify(manifest));
+    fs.rmSync(exportDir, { recursive: true, force: true });
+    log(`app update ${id} (runtime ${runtimeVersion}, ${manifest.assets.length} assets)`);
+  } catch (err) {
+    log(`WARNING: Android app update export failed, website build continues: ${err instanceof Error ? err.message : err}`);
+  }
+}
+
 // 3. Routing + cron
 fs.writeFileSync(
   path.join(out, 'config.json'),
@@ -101,6 +161,8 @@ fs.writeFileSync(
     {
       version: 3,
       routes: [
+        // Update files are content-addressed (folder = update id), so they can be cached forever.
+        { src: '^/app-updates/(.*)$', headers: { 'cache-control': 'public, max-age=31536000, immutable' }, continue: true },
         { src: '^/api/(.*)$', dest: '/api/index' },
         { handle: 'filesystem' },
         { src: '^/(.*)$', dest: '/index.html' },

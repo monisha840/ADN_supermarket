@@ -13,3 +13,4 @@ coverage/
 
 # Local image uploads (production uses Vercel Blob)
 uploads/
+.vercel-app-export/
