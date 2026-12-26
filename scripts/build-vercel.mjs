@@ -102,8 +102,16 @@ const mobileDir = path.join(root, 'mobile');
 if (fs.existsSync(path.join(mobileDir, 'package.json')) && process.env.SKIP_APP_UPDATE !== '1') {
   try {
     log('exporting Android app update');
-    if (!fs.existsSync(path.join(mobileDir, 'node_modules'))) {
+    // Vercel restores node_modules from the build cache, which can predate a new dependency:
+    // reinstall whenever the lockfile differs from the one that produced the cached modules.
+    const lockFile = path.join(mobileDir, 'package-lock.json');
+    const lockHash = fs.existsSync(lockFile) ? crypto.createHash('sha256').update(fs.readFileSync(lockFile)).digest('hex') : 'none';
+    const stamp = path.join(mobileDir, 'node_modules', '.yellomart-lock-hash');
+    const installedHash = fs.existsSync(stamp) ? fs.readFileSync(stamp, 'utf8').trim() : '';
+    if (installedHash !== lockHash) {
+      log('installing app dependencies (lockfile changed or no cache)');
       execSync('npm ci --no-audit --no-fund', { cwd: mobileDir, stdio: 'inherit' });
+      fs.writeFileSync(stamp, lockHash);
     }
     const exportDir = path.join(root, '.vercel-app-export');
     fs.rmSync(exportDir, { recursive: true, force: true });
