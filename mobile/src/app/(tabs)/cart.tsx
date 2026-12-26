@@ -78,7 +78,7 @@ export default function CartScreen() {
 
   if (!ready) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: insets.top + space.md, paddingHorizontal: space.lg, gap: space.xl }}>
+      <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: insets.top + space.md, paddingHorizontal: gutter, gap: space.xl }}>
         <Text variant="display">Cart</Text>
         <RowSkeleton count={4} />
       </View>
@@ -88,7 +88,7 @@ export default function CartScreen() {
   if (cart.items.length === 0) {
     return (
       <View style={{ flex: 1, backgroundColor: colors.page, paddingTop: insets.top + space.md }}>
-        <View style={{ paddingHorizontal: space.lg }}>
+        <View style={{ paddingHorizontal: gutter }}>
           <Text variant="display">Cart</Text>
         </View>
         <View style={{ flex: 1, justifyContent: 'center' }}>

@@ -72,7 +72,7 @@ export default function OrdersScreen() {
 
   if (!user) {
     return (
-      <View style={{ flex: 1, backgroundColor: colors.page, paddingHorizontal: space.lg }}>
+      <View style={{ flex: 1, backgroundColor: colors.page, paddingHorizontal: gutter }}>
         {header}
         <View style={{ flex: 1, justifyContent: 'center' }}>
           <SignInPrompt
