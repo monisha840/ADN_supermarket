@@ -377,7 +377,7 @@ const styles = StyleSheet.create({
 // ---------------------------------------------------------------- signed-out prompt
 export function SignInPrompt({ icon, title, message, onSignIn }: { icon: React.ReactNode; title: string; message: string; onSignIn: () => void }) {
   return (
-    <Animated.View entering={FadeIn.duration(200)} style={{ alignItems: 'center', paddingHorizontal: space.xl, gap: space.sm }}>
+    <Animated.View entering={FadeIn.duration(200)} style={{ width: '100%', maxWidth: 460, alignSelf: 'center', alignItems: 'center', paddingHorizontal: space.xl, gap: space.sm }}>
       <View style={{ width: 72, height: 72, borderRadius: 36, backgroundColor: colors.brandSoft, alignItems: 'center', justifyContent: 'center', marginBottom: space.sm }}>
         {icon}
       </View>
